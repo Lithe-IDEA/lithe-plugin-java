@@ -3,6 +3,7 @@ name = "lithe-java-backend"
 description = "Plugin backend process of the Lithe Java Support plugin."
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
