@@ -369,7 +369,7 @@ impl Target {
             _ => return Err(failure(RUN_INVALID_PARAMS, "The action names no kind.")),
         };
         let path = text("path")
-            .filter(|path| !path.is_empty())
+            .filter(|path| safe_document_path(path))
             .ok_or_else(|| failure(RUN_INVALID_PARAMS, "The action names no document path."))?;
         let label = text("label")
             .filter(|label| !label.is_empty())
@@ -384,6 +384,17 @@ impl Target {
             label,
         })
     }
+}
+
+fn safe_document_path(path: &str) -> bool {
+    !path.is_empty()
+        && !path.contains(['\\', ':'])
+        && !path.chars().any(char::is_control)
+        && path.split('/').all(|part| !matches!(part, "" | "." | ".."))
+}
+
+fn invalid_target() -> FunctionError {
+    FunctionError::internal("java.run.invalidTarget")
 }
 
 impl RunSession {
@@ -680,7 +691,7 @@ pub fn collect_actions_function(
     let path = params
         .pointer("/document/path")
         .and_then(Value::as_str)
-        .filter(|path| !path.is_empty())
+        .filter(|path| safe_document_path(path))
         .ok_or_else(|| failure(RUN_INVALID_PARAMS, "The document has no path."))?;
     let root = workspace_root(context.host(), reference)?;
     let uri = file_uri(&root.join(path))?;
@@ -730,7 +741,7 @@ pub fn collect_actions_function(
         .iter()
         .take(MAX_ACTIONS)
         .enumerate()
-        .map(|(index, marker)| action(index, marker, path))
+        .map(|(index, marker)| action(index, marker, path, !methods.is_empty()))
         .collect();
     Ok(json!({"actions": actions}))
 }
@@ -751,11 +762,16 @@ fn test_item_input(item: &CollectedTestItem) -> TestItemInput {
 
 /// One gutter action: `Run` with a `Debug` alternative, on the first column
 /// of the declaration line (one-based, half-open).
-fn action(index: usize, marker: &JavaRunMarker, path: &str) -> Value {
+fn action(index: usize, marker: &JavaRunMarker, path: &str, has_main: bool) -> Value {
     let line = marker.line + 1;
     let (kind, icon) = match marker.kind {
         JavaRunMarkerKind::Main => (TargetKind::Main, "run"),
-        JavaRunMarkerKind::TestClass | JavaRunMarkerKind::TestMethod => (TargetKind::Test, "test"),
+        // The toolbar selects the first Run-lane action in source order. A
+        // mixed main/test class must keep main as its current-file entry.
+        JavaRunMarkerKind::TestClass => {
+            (TargetKind::Test, if has_main { "test" } else { "run-all" })
+        }
+        JavaRunMarkerKind::TestMethod => (TargetKind::Test, "test"),
     };
     let target = |debug: bool| Target {
         debug,
@@ -770,7 +786,7 @@ fn action(index: usize, marker: &JavaRunMarker, path: &str) -> Value {
         "id": format!("a{index}"),
         "range": {
             "start": {"line": line, "column": 1},
-            "end": {"line": line, "column": 2},
+            "end": {"line": line, "column": 1},
         },
         "title": format!("Run '{}'", marker.label),
         "icon": icon,
@@ -790,11 +806,42 @@ pub fn run_action_function(
     params: Value,
     context: &Context,
 ) -> Result<Value, FunctionError> {
+    context.check_cancelled()?;
     let data = params
         .get("data")
         .filter(|data| data.is_object())
         .ok_or_else(|| failure(RUN_INVALID_PARAMS, "The click carries no action data."))?;
-    start(session, &Target::from_value(data)?, context)
+    let target = Target::from_value(data)?;
+    let reference = workspace_context(context)?;
+    let host = context.host();
+    let snapshot = host
+        .documents()
+        .get_snapshot(reference, json!({"documentID": params["documentID"]}))?;
+    if snapshot["document"]["path"] != target.path
+        || snapshot["document"]["version"] != params["expectedVersion"]
+    {
+        return Err(invalid_target());
+    }
+    let actions = collect_actions_function(session, snapshot, context)?;
+    let valid = actions["actions"].as_array().is_some_and(|actions| {
+        actions.iter().any(|action| {
+            action["invoke"]["params"] == *data
+                || action["alternatives"].as_array().is_some_and(|choices| {
+                    choices
+                        .iter()
+                        .any(|choice| choice["invoke"]["params"] == *data)
+                })
+        })
+    });
+    if !valid {
+        return Err(invalid_target());
+    }
+    host.request(
+        "lithe/host/documents/save",
+        json!({"context": reference.to_value(),
+        "documentID": params["documentID"], "expectedVersion": params["expectedVersion"]}),
+    )?;
+    start(session, &target, context)
 }
 
 /// Runs a rerun: the host passes the start's `rerun.data` as the params.
@@ -803,7 +850,22 @@ pub fn rerun_function(
     params: Value,
     context: &Context,
 ) -> Result<Value, FunctionError> {
-    start(session, &Target::from_value(&params)?, context)
+    let reference = workspace_context(context)?;
+    let documents = context.host().documents().list(reference)?;
+    let document = documents["documents"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|document| document["path"] == params["path"])
+        .ok_or_else(invalid_target)?;
+    run_action_function(
+        session,
+        json!({
+            "documentID": document["documentID"],
+            "expectedVersion": document["version"], "data": params
+        }),
+        context,
+    )
 }
 
 /// Prepares the process of a target and asks the host to start it.
@@ -1078,15 +1140,7 @@ fn test_process(
         LAUNCH_REQUEST_TIMEOUT_MILLISECONDS,
     )
     .map_err(language_server_failed)?;
-    let items: Vec<JavaTestItem> = match found {
-        Value::Null => Vec::new(),
-        value => serde_json::from_value(value).map_err(|_| {
-            failure(
-                RUN_LANGUAGE_SERVER_FAILED,
-                "The test items answered an unexpected shape.",
-            )
-        })?,
-    };
+    let items = launch_test_items(&found)?;
     let plan =
         jdt_test_items::plan_debug_launch(&items, &file_name, target.test_identifier.as_deref())
             .map_err(|error| failure(RUN_NO_TESTS, error.message))?;
@@ -1115,7 +1169,7 @@ fn test_process(
         testng_runner.as_deref(),
     )
     .map_err(|error| failure(RUN_LANGUAGE_SERVER_FAILED, error.message))?;
-    let working_directory = relative_working_directory(root, &debug_target.working_directory);
+    let working_directory = relative_working_directory(root, &debug_target.working_directory)?;
     let listener = ResultListener::start(
         session.handle.host(),
         reference.clone(),
@@ -1131,6 +1185,29 @@ fn test_process(
         },
         listener,
     ))
+}
+
+/// JDT's wire ranges and string-valued levels must pass through the same
+/// normalizer as gutter discovery before the typed launch planner reads them.
+fn launch_test_items(found: &Value) -> Result<Vec<JavaTestItem>, FunctionError> {
+    let normalized = normalize_java_test_items(found).ok_or_else(|| {
+        failure(
+            RUN_LANGUAGE_SERVER_FAILED,
+            "The test items answered an unexpected shape.",
+        )
+    })?;
+    serde_json::from_value(serde_json::to_value(normalized.items).map_err(|_| {
+        failure(
+            RUN_LANGUAGE_SERVER_FAILED,
+            "The test items could not be normalized.",
+        )
+    })?)
+    .map_err(|_| {
+        failure(
+            RUN_LANGUAGE_SERVER_FAILED,
+            "The test items could not be normalized.",
+        )
+    })
 }
 
 /// Turns the typed launch parameters the domain produces into `java`
@@ -1158,15 +1235,29 @@ fn testng_runner_path() -> Option<String> {
 }
 
 /// Maps the absolute working directory JDT LS answers to the
-/// workspace-relative form `run/start` accepts; a directory outside the
-/// first folder falls back to the folder itself.
-fn relative_working_directory(root: &Path, working_directory: &str) -> String {
-    let directory = Path::new(working_directory);
-    match directory.strip_prefix(root) {
-        Ok(relative) if relative.as_os_str().is_empty() => ".".to_owned(),
-        Ok(relative) => relative.to_string_lossy().into_owned(),
-        Err(_) => ".".to_owned(),
+/// workspace-relative form `run/start` accepts. Resolve both paths before
+/// comparing them, including Windows drive casing, verbatim paths and links.
+fn relative_working_directory(
+    root: &Path,
+    working_directory: &str,
+) -> Result<String, FunctionError> {
+    let root = dunce::canonicalize(root).map_err(|_| invalid_target())?;
+    let directory = dunce::canonicalize(working_directory).map_err(|_| invalid_target())?;
+    if !directory.is_dir() {
+        return Err(invalid_target());
     }
+    let relative = directory.strip_prefix(root).map_err(|_| invalid_target())?;
+    if relative.as_os_str().is_empty() {
+        return Ok(".".to_owned());
+    }
+    let relative = relative
+        .to_str()
+        .ok_or_else(invalid_target)?
+        .replace('\\', "/");
+    if !safe_document_path(&relative) {
+        return Err(invalid_target());
+    }
+    Ok(relative)
 }
 
 /// Counts the results the Eclipse JUnit runner streams to the result port
@@ -1445,6 +1536,13 @@ fn workspace_context(context: &Context) -> Result<&WorkspaceContext, FunctionErr
 /// The local path of the workspace's first folder.
 fn workspace_root(host: &Host, reference: &WorkspaceContext) -> Result<PathBuf, FunctionError> {
     let context = host.workspace().get_context(reference)?;
+    if context["authority"]["kind"] != "local"
+        || context["folders"]
+            .as_array()
+            .is_none_or(|folders| folders.len() != 1)
+    {
+        return Err(invalid_target());
+    }
     context
         .pointer("/folders/0/path")
         .and_then(Value::as_str)
@@ -1733,6 +1831,26 @@ mod tests {
     }
 
     #[test]
+    fn test_launch_uses_the_same_jdt_wire_normalization_as_discovery() {
+        let raw = json!([{
+            "id": "class", "label": "RunSpec", "fullName": "demo.RunSpec",
+            "projectName": "RunActions", "testKind": "0", "testLevel": "5",
+            "children": [{
+                "id": "method", "label": "selected()", "fullName": "demo.RunSpec#selected()",
+                "projectName": "RunActions", "testKind": "0", "testLevel": "6",
+                "jdtHandler": "=RunActions/src<demo{RunSpec.java[RunSpec~selected",
+                "range": {"start": {"line": 6, "character": 4}, "end": {"line": 6, "character": 30}}
+            }]
+        }]);
+        let items = launch_test_items(&raw).unwrap();
+        assert_eq!(items[0].children[0].range.as_ref().unwrap().start_line, 6);
+        let plan =
+            jdt_test_items::plan_debug_launch(&items, "RunSpec.java", Some("method")).unwrap();
+        assert_eq!(plan.project_name, "RunActions");
+        assert!(launch_test_items(&json!({"broken": true})).is_err());
+    }
+
+    #[test]
     fn a_service_ready_status_of_the_java_server_names_its_context() {
         let ready = json!({
             "context": {"contextID": "ctx-1", "generation": 3},
@@ -1822,7 +1940,7 @@ mod tests {
             test_item_id: None,
             status: JavaRunMarkerStatus::None,
         };
-        let action = action(0, &marker, "src/main/java/com/example/App.java");
+        let action = action(0, &marker, "src/main/java/com/example/App.java", true);
         assert_eq!(action["id"], "a0");
         assert_eq!(action["range"]["start"]["line"], 5);
         assert_eq!(action["icon"], "run");
@@ -1838,6 +1956,36 @@ mod tests {
             action["alternatives"][0]["invoke"]["params"]["kind"],
             "main"
         );
+    }
+
+    #[test]
+    fn test_classes_are_current_file_run_candidates_and_methods_keep_their_selector() {
+        let mut marker = JavaRunMarker {
+            line: 2,
+            end_line: 12,
+            kind: JavaRunMarkerKind::TestClass,
+            label: "ExampleTest".into(),
+            main_class: None,
+            project_name: None,
+            test_class: Some("example.ExampleTest".into()),
+            test_method: None,
+            test_item_id: Some("class-item".into()),
+            status: JavaRunMarkerStatus::None,
+        };
+        let class = action(0, &marker, "src/test/java/example/ExampleTest.java", false);
+        assert_eq!(class["icon"], "run-all");
+        assert_eq!(class["invoke"]["params"]["testIdentifier"], "class-item");
+        let mixed = action(0, &marker, "src/test/java/example/ExampleTest.java", true);
+        assert_eq!(
+            mixed["icon"], "test",
+            "a class test must not displace main in the toolbar"
+        );
+        marker.kind = JavaRunMarkerKind::TestMethod;
+        marker.test_method = Some("testOne".into());
+        marker.test_item_id = Some("method-item".into());
+        let method = action(1, &marker, "src/test/java/example/ExampleTest.java", false);
+        assert_eq!(method["icon"], "test");
+        assert_eq!(method["invoke"]["params"]["testIdentifier"], "method-item");
     }
 
     #[test]
@@ -1940,13 +2088,39 @@ mod tests {
 
     #[test]
     fn working_directories_are_relative_to_the_first_folder() {
-        let root = Path::new("/work/shop");
-        assert_eq!(relative_working_directory(root, "/work/shop"), ".");
+        struct Scratch(PathBuf);
+        impl Drop for Scratch {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let scratch =
+            Scratch(Path::new(env!("CARGO_MANIFEST_DIR")).join("target/test-scratch/run-paths"));
+        let root = scratch.0.join("shop with spaces 中文");
+        let member = root.join("orders/src");
+        std::fs::create_dir_all(&member).unwrap();
         assert_eq!(
-            relative_working_directory(root, "/work/shop/orders"),
-            "orders"
+            relative_working_directory(&root, root.to_str().unwrap()).unwrap(),
+            "."
         );
-        assert_eq!(relative_working_directory(root, "/elsewhere"), ".");
+        assert_eq!(
+            relative_working_directory(&root, member.to_str().unwrap()).unwrap(),
+            "orders/src"
+        );
+        assert!(relative_working_directory(&root, scratch.0.to_str().unwrap()).is_err());
+        #[cfg(windows)]
+        {
+            let lower = member.to_str().unwrap().replacen('C', "c", 1);
+            assert_eq!(
+                relative_working_directory(&root, &lower).unwrap(),
+                "orders/src"
+            );
+            let verbatim = std::fs::canonicalize(&member).unwrap();
+            assert_eq!(
+                relative_working_directory(&root, verbatim.to_str().unwrap()).unwrap(),
+                "orders/src"
+            );
+        }
     }
 
     #[test]

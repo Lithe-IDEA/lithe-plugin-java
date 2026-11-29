@@ -183,6 +183,14 @@ Spring/MyBatis 等既有能力不属于本轮 Maven 验收范围。
 该 commit 的 SDK README/日志指南写有 `sdk-rust-v0.4.0` 发布标签，但远端当时没有这个标签或资产，
 因此依赖固定到同一 Core commit，不把未发布标签当作可下载输入。
 
+## 当前文件与单个函数/测试运行
+
+JDT 语义识别当前文件中的 `main`、JUnit 类和方法，提供 Run/Debug 入口；混合 main/test 类的类级入口优先显示测试动作。
+
+点击前重新读取文档、校验路径和版本，保存成功后才启动；rerun 会重新验证当前声明。工作区相对路径统一使用 `/`，拒绝绝对路径、盘符、反斜杠、`.`、`..` 与控制字符。Linux 包的 ELF 可执行权限检查须在 Linux CI 验证。
+
+2026-11-30，Windows 11 x64 的真实运行、精确单测试、陈旧版本、保存失败、rerun 和不安全路径回归通过。截图由固定 Viva 无头宿主生成，覆盖明暗主题、中英文及 before/after/hover，见 [截图目录](docs/assets/current-file-runs/)。macOS 原生窗口仍待 CI/实机复验。后端构建工具链固定 Rust 1.100.0。
+
 ## 功能
 
 | 功能 | 说明 |
@@ -292,7 +300,7 @@ scripts/                         # 组装、校验、归档插件包，检查 SD
 MIGRATION.md                     # 主仓库路径到本仓库的映射、待宿主接口清单、主仓库删除清单
 ```
 
-Rust 部分需要 Rust 工具链和 Cargo；macOS 打包脚本需要 macOS、Node.js 22、`zsh`、`curl`、`ditto`，不需要 Xcode 或 Swift 工具链。
+Rust 部分需要 Rust 1.100.0 工具链和 Cargo；macOS 打包脚本需要 macOS、Node.js 22、`zsh`、`curl`、`ditto`，不需要 Xcode 或 Swift 工具链。
 打包脚本会用 `cargo build --release --locked -p lithe-java-backend --target <triple>` 编译后端，所以还要安装两个 Apple target：
 `rustup target add aarch64-apple-darwin x86_64-apple-darwin`（`--arch arm64` 用前者，`x86_64` 用后者，`universal` 两个都编译再用 `lipo -create` 合并）。
 

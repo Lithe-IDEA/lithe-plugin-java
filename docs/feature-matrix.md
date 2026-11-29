@@ -90,3 +90,13 @@
 | --- | --- | --- | --- | --- |
 | 声明 `textDocument/codeLens`、`codeLens/resolve`、`textDocument/implementation`、`textDocument/definition`、`java/findLinks` 会话请求方法 | implemented / pending | implemented / pending | implemented / pending | `io.github.lithe-idea.java-support/plugin.json`、`backend/tests/repository_pins.rs` |
 | 后端 `java.navigation.collect` / `java.navigation.invoke` 与三态 JDT 返回规范化：按宿主 `actionIcons` 协商渲染 `navigate-implemented`/`navigate-implementing`（绿 I）与 `navigate-overridden`/`navigate-overriding`（蓝 O），点击返回 `reveal.locations` | implemented / pending | implemented / pending | implemented / pending | `crates/java-domain/src/lsp/languages/java_navigation_syntax.rs`、`jdt_navigation.rs`、`backend/src/navigation.rs`、`backend/tests/session.rs`（`cargo clippy --workspace --all-targets` 与 `cargo test --workspace` 通过；真实 JDT LS 与原生桌面端联调待补） |
+
+## 当前文件与单个函数/测试运行（本次改动）
+
+| 能力 | macOS | Windows | 证据 |
+| --- | --- | --- | --- |
+| 当前文件入口、单函数/测试 gutter、保存与 rerun 校验、相对路径安全 | implemented / pending | implemented / pending | `backend/src/run.rs`、`scripts/run/actions.mjs`、`docs/assets/current-file-runs/` |
+
+2026-11-30，本地开发包在原生 Windows 11 Pro x64 完成真实工具 action 回归和 Viva 无头截图。宿主固定 `4191c1553486247026c767ccd52b5cd9e8f38115`，Core 固定 `d426f018065c950754140295e857bc71b870139f`。已覆盖 main/脚本、精确单测试、保存失败、陈旧文档、声明移除、rerun 和含中文空格路径；没有把组件或无头测试记作完整原生窗口验收。macOS 原生窗口及其他架构仍待 CI/实机验证。
+
+JDT 语义识别当前文件中的 `main`、JUnit 类和方法，提供 Run/Debug 入口；混合 main/test 类的类级入口优先显示测试动作。 Linux 包的 ELF 可执行权限检查须在 Linux CI 验证。

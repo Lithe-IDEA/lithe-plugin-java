@@ -40,7 +40,7 @@ export class Client {
  }
  async close(){
   this.fail(Error('Client closed'));
-  if(this.child.pid){try{if(process.platform==='win32'){if(this.child.exitCode===null)execFileSync('taskkill.exe',['/PID',String(this.child.pid),'/T','/F'],{timeout:5000,windowsHide:true,stdio:'ignore'});}else process.kill(-this.child.pid,'SIGKILL');}catch(error){if(error.code!=='ESRCH')throw error;}}
+  if(this.child.pid){try{if(process.platform==='win32'){if(this.child.exitCode===null)execFileSync('taskkill.exe',['/PID',String(this.child.pid),'/T','/F'],{timeout:5000,windowsHide:true,stdio:'ignore'});}else process.kill(-this.child.pid,'SIGKILL');}catch(error){if(error.code!=='ESRCH'&&!(process.platform==='win32'&&error.status===128))throw error;}}
   let timer;try{await Promise.race([this.exited,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Process cleanup timed out')),5000);})]);}finally{clearTimeout(timer);}
  }
 }
