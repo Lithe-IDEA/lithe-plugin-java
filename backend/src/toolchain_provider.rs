@@ -85,20 +85,39 @@ fn scan_drives(
     });
     for drive in drives {
         cancellation.check()?;
-        for scan in VENDOR_SCANS {
-            cancellation.check()?;
-            let root = drive.join("Program Files").join(scan.directory);
-            watch.push(root.to_string_lossy().into_owned());
-            scan_vendor_root(
-                &root,
-                scan.jdk_prefix_only,
-                cancellation,
-                &mut installations,
-                workspace_root.as_deref(),
-            )?;
+        let program_files = drive.join("Program Files");
+        match fs::metadata(&program_files) {
+            Ok(metadata) if metadata.is_dir() => {
+                for scan in VENDOR_SCANS {
+                    cancellation.check()?;
+                    let root = program_files.join(scan.directory);
+                    watch.push(root.to_string_lossy().into_owned());
+                    scan_vendor_root(
+                        &root,
+                        scan.jdk_prefix_only,
+                        cancellation,
+                        &mut installations,
+                        workspace_root.as_deref(),
+                    )?;
+                }
+            }
+            Ok(_) => {
+                watch.push(program_files.to_string_lossy().into_owned());
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                // Only watch `Program Files` itself when absent so drives without
+                // one do not consume six watch slots each against host limits.
+                watch.push(program_files.to_string_lossy().into_owned());
+            }
+            Err(_) => {
+                // Locked or unready fixed volumes (e.g. BitLocker) must not fail
+                // host directory observation for accessible drives.
+            }
         }
     }
-    installations.sort_by(|left, right| left.home.cmp(&right.home));
+    installations.sort_by(|left, right| {
+        installation_key(Path::new(&left.home)).cmp(&installation_key(Path::new(&right.home)))
+    });
     installations.dedup_by(|right, left| {
         installation_key(Path::new(&left.home)) == installation_key(Path::new(&right.home))
     });
@@ -142,7 +161,7 @@ fn scan_vendor_root(
             continue;
         };
         let home = dunce::canonicalize(&home).unwrap_or(home);
-        if workspace_root.is_some_and(|root| home.starts_with(root)) {
+        if workspace_root.is_some_and(|root| is_within_workspace(&home, root)) {
             continue;
         }
         if installations.iter().any(|installation| {
@@ -167,7 +186,7 @@ fn java_executable(home: &Path) -> PathBuf {
 }
 
 fn release_version(home: &Path) -> Option<String> {
-    const RELEASE_BYTES: u64 = 4096;
+    const RELEASE_BYTES: u64 = 64 * 1024;
 
     let mut bytes = Vec::new();
     fs::File::open(home.join("release"))
@@ -178,7 +197,7 @@ fn release_version(home: &Path) -> Option<String> {
     let release = String::from_utf8_lossy(&bytes);
     for line in release.lines() {
         if let Some(value) = line.strip_prefix("JAVA_VERSION=") {
-            return normalize_java_version(value.trim().trim_matches('"'));
+            return normalize_java_version(value.trim().trim_matches(&['"', '\''][..]));
         }
     }
     None
@@ -210,6 +229,36 @@ fn normalize_java_version(raw: &str) -> Option<String> {
         }
     }
     Some(raw[..end].to_string())
+}
+
+fn is_within_workspace(home: &Path, workspace_root: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        let mut home_components = home.components();
+        for root_component in workspace_root.components() {
+            let Some(home_component) = home_components.next() else {
+                return false;
+            };
+            let same = match (home_component, root_component) {
+                (std::path::Component::Prefix(a), std::path::Component::Prefix(b)) => {
+                    a.as_os_str().to_string_lossy().to_lowercase()
+                        == b.as_os_str().to_string_lossy().to_lowercase()
+                }
+                (std::path::Component::Normal(a), std::path::Component::Normal(b)) => {
+                    a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
+                }
+                (a, b) => a == b,
+            };
+            if !same {
+                return false;
+            }
+        }
+        true
+    }
+    #[cfg(not(windows))]
+    {
+        home.starts_with(workspace_root)
+    }
 }
 
 fn installation_key(path: &Path) -> String {
@@ -391,5 +440,53 @@ mod tests {
             assert_eq!(normalize_java_version(raw).as_deref(), Some(want));
         }
         assert_eq!(normalize_java_version("x"), None);
+    }
+
+    #[test]
+    fn drive_without_program_files_uses_a_single_watch_path() {
+        let temp = TempDir::new();
+        let c = temp.path().join("c");
+        let e = temp.path().join("e");
+        installation(&c, "Java", "jdk-21", "21.0.5");
+        fs::create_dir_all(&e).unwrap();
+
+        let (found, watch) = scan_drives(&[c, e.clone()], None, &Cancellation::new()).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(watch.len(), VENDOR_SCANS.len() + 1, "{watch:?}");
+        let expected = e.join("Program Files").to_string_lossy().into_owned();
+        assert!(watch.contains(&expected), "{watch:?}");
+    }
+
+    #[test]
+    fn reads_java_version_past_large_release_fields() {
+        let temp = TempDir::new();
+        let drive = temp.path().join("d");
+        let home = installation(&drive, "Java", "jdk-21", "21.0.5");
+        let modules = "java.base ".repeat(600);
+        fs::write(
+            home.join("release"),
+            format!("MODULES=\"{modules}\"\nJAVA_VERSION=\"21.0.5+11\"\n"),
+        )
+        .unwrap();
+
+        let (found, _) = scan_drives(&[drive], None, &Cancellation::new()).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].version, "21.0.5");
+    }
+
+    #[test]
+    fn workspace_boundary_respects_component_boundaries() {
+        let temp = TempDir::new();
+        let sibling = temp.path().join("work2");
+        let home = installation(&sibling, "Java", "jdk-21", "21.0.5");
+        let workspace = ToolchainWorkspace {
+            root_id: "root".into(),
+            root: temp.path().join("work").to_string_lossy().into_owned(),
+            directory: ".".into(),
+        };
+
+        let (found, _) = scan_drives(&[sibling], Some(&workspace), &Cancellation::new()).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].home, home.to_string_lossy());
     }
 }
