@@ -2,5 +2,5 @@
   "comment": "SDK 0.4.0 from the exact Core revision used by the Viva integration baseline. No SDK release tag exists yet; Cargo.lock pins the git source.",
   "version": "0.4.0",
   "repository": "https://github.com/Lithe-IDEA/Lithe-core-rust",
-  "commit": "65cf82343c5e315aae2e335b2e8f0217b703e89a"
+  "commit": "a1a792a5a3b2284720d3209b7a9c93394c365c18"
 }

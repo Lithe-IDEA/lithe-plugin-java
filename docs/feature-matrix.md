@@ -16,6 +16,12 @@
 | 声明 `settingRegions`（`language` 与 `compiler`）中英文设置搜索关键词，支持在设置侧栏检索 `jdtls`、`javac`、`字节码`、`类路径`、`Java 编译器` 等直达 Java 语言与编译器设置页 | implemented / verified | implemented / pending | implemented / pending | `io.github.lithe-idea.java-support/plugin.json`、`io.github.lithe-idea.java-support/l10n/zh-Hans.json`、`backend/tests/repository_pins.rs`（`manifest_and_zh_hans_declare_setting_regions`）、`scripts/verify-contract.py`（针对 Core `0b6da2725ded74de7c3b62b49d12c1947dc0a38a`）及宿主 Viva 无头搜索定位验证（2026-11-18 macOS arm64） |
 | 声明 `requires.ui: 0` 与 `ui.contribute` 权限，为 `language` 与 `compiler` 两个 `settingRegions` 提供 `settings.view` 实时画布预览（Java 语言页 4 张配置随草稿与界面语言联动卡片；Java 编译器页 3 层配置覆盖顺序图，响应窗口宽度 `width` 与 `resize`） | implemented / verified | implemented / pending | implemented / pending | `io.github.lithe-idea.java-support/plugin.json`、`backend/src/settings_view.rs`、`backend/tests/repository_pins.rs`、`scripts/verify-contract.py`（Core `0b6da2725ded74de7c3b62b49d12c1947dc0a38a`）、`e2e/host/desktop/internal/settingswindow/plugin_native_source_test.go` 与 `scripts/compiler/visual.mjs` 经 Core `ApplyPluginViewResult` 与 Viva 无头深浅色中英文截图验证（2026-11-19 macOS arm64） |
 
+## Windows 固定盘符 JDK 发现（本次改动）
+
+| 能力 | macOS | Windows | Linux | 证据 |
+| --- | --- | --- | --- | --- |
+| 后端注册 `toolchainProviders` 版本 `0` 的 `installs` 提供方，在 Windows 枚举固定盘符并扫描各盘 `Program Files` 下的 Java、Eclipse Adoptium、Microsoft、Zulu、Amazon Corretto、BellSoft 安装根；只读取 `release` 元数据，按工具定义探针规则规范化 `1.8.x` 等版本，返回有界安装清单与扫描根 watch 路径，且不执行被发现的 Java 程序 | — | implemented / pending | — | `backend/src/toolchain_provider.rs`、`backend/tests/session.rs`、`backend/tests/repository_pins.rs`、`scripts/verify-contract.py`（Core `a1a792a5a3b2284720d3209b7a9c93394c365c18`）；Windows 单元测试由 CI 覆盖，真实桌面端发现流程待 Windows 验收 |
+
 ## 自动准备语言服务环境
 
 | 能力 | macOS | Windows | Linux | 证据 |

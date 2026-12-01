@@ -194,6 +194,31 @@ fn package_scripts_name_every_path_the_backend_resolves() {
 }
 
 #[test]
+fn the_java_installation_provider_matches_the_backend_registration() {
+    let manifest = read_json(&format!("{PLUGIN_ID}/plugin.json"));
+    assert_eq!(manifest["requires"]["toolchainProviders"], 0);
+    assert!(
+        manifest["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|permission| permission == "toolchains.provide"),
+        "the provider permission is missing"
+    );
+    let providers = manifest["toolchainProviders"].as_array().unwrap();
+    assert_eq!(providers.len(), 1);
+    assert_eq!(
+        providers[0]["id"],
+        lithe_java_backend::toolchain_provider::PROVIDER_ID
+    );
+    assert_eq!(providers[0]["tools"], serde_json::json!(["java"]));
+    assert!(
+        providers[0].get("watchFiles").is_none(),
+        "installation-only providers omit watchFiles"
+    );
+}
+
+#[test]
 fn the_language_service_jdk_is_separate_from_the_project_jdk() {
     let manifest = read_json(&format!("{PLUGIN_ID}/plugin.json"));
     let tools: Vec<&str> = manifest["requiresTools"]

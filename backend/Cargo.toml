@@ -15,7 +15,7 @@ path = "src/main.rs"
 lithe-java-domain = { path = "../crates/java-domain" }
 # SDK source is pinned to the Viva baseline's exact Core commit. SDK 0.4.0
 # has no release tag yet; sdk.lock.json and Cargo.lock must name the same commit.
-lithe-plugin-sdk = { git = "https://github.com/Lithe-IDEA/Lithe-core-rust", rev = "65cf82343c5e315aae2e335b2e8f0217b703e89a" }
+lithe-plugin-sdk = { git = "https://github.com/Lithe-IDEA/Lithe-core-rust", rev = "a1a792a5a3b2284720d3209b7a9c93394c365c18" }
 serde_json.workspace = true
 base64 = "0.22.1"
 zip.workspace = true
@@ -26,6 +26,10 @@ sha2.workspace = true
 java-properties = "2.0.0"
 xmltree = { version = "0.12.0", features = ["attribute-order"] }
 jsonc-parser = { version = "0.34.0", features = ["cst", "serde"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_System_WindowsProgramming"] }
+
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
