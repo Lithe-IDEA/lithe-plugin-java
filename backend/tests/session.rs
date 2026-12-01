@@ -150,7 +150,8 @@ impl Host {
             json!({"rootUri": "file:///tmp/state/", "capabilities": {
                 "experimental": {
                     "litheFunctions": {"versions": [0]},
-                    "litheLogging": {"versions": [0]}
+                    "litheLogging": {"versions": [0]},
+                    "litheToolchains": {"versions": [0], "providers": ["installs"]}
                 }
             }}),
         );
@@ -181,6 +182,40 @@ fn read_frame(reader: &mut impl BufRead) -> Option<Value> {
     let mut body = vec![0; length?];
     reader.read_exact(&mut body).ok()?;
     serde_json::from_slice(&body).ok()
+}
+
+#[test]
+fn the_backend_negotiates_the_java_installation_provider() {
+    let mut host = Host::start();
+    let initialized = host.initialize();
+    assert_eq!(
+        initialized["result"]["capabilities"]["experimental"]["litheToolchains"],
+        json!({"version": 0, "providers": ["installs"]}),
+        "{initialized}"
+    );
+
+    host.request(
+        1,
+        "toolchains/query",
+        json!({
+            "operationID": "query-1", "generation": 1, "providerID": "installs",
+            "authority": {"kind": "local"}, "context": null, "workspace": null,
+            "tools": ["other"]
+        }),
+    );
+    let reply = host.answer(1);
+    assert_eq!(
+        reply["result"],
+        json!({
+            "operationID": "query-1", "generation": 1, "providerID": "installs",
+            "installations": [], "statements": [], "watch": []
+        }),
+        "{reply}"
+    );
+    host.request(2, "shutdown", Value::Null);
+    assert_eq!(host.answer(2)["result"], Value::Null);
+    host.notify("exit", Value::Null);
+    assert_eq!(host.close(), 0);
 }
 
 #[test]

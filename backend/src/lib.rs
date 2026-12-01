@@ -62,6 +62,7 @@ pub mod project_settings;
 pub mod run;
 pub mod settings_session;
 pub mod settings_view;
+pub mod toolchain_provider;
 pub mod web_facet;
 
 use crate::launch::LAUNCH_FUNCTION_ID;
@@ -298,6 +299,10 @@ pub fn backend() -> Result<Backend, SdkError> {
         move |params, context| settings_view::view_function(&view_session, params, context),
     )?;
     backend.suppress_success_diagnostics(settings_view::SETTINGS_VIEW_FUNCTION_ID)?;
+    backend.toolchain_provider(
+        toolchain_provider::PROVIDER_ID,
+        toolchain_provider::query_installations,
+    )?;
     Ok(backend)
 }
 
