@@ -45,6 +45,14 @@ Copyright 2000-2024 JetBrains s.r.o. and contributors.
 
 spring-boot.svg and spring-boot_dark.svg are original Lithe artwork.
 
+assets/java-support.svg is the icon shown in the Lithe plugin marketplace. It
+is the Java logo from Devicon (https://github.com/devicons/devicon,
+icons/java/java-original.svg at revision
+32fe1d3b3f36ad11f90ab94f7db59738139c2bf6), licensed under the MIT License
+(a copy is in assets/LICENSE-devicon-MIT.txt). Copyright (c) 2015 konpa.
+Only the width and height attributes were added. It uses fills only because
+the host tints stroked outlines black.
+
 This product includes software derived from OpenIDEA
 (https://github.com/l0ng-ai/openidea, revision 971760f8580be4c60c13fe8f0294d2f9c48fc0bc),
 licensed under the Apache License 2.0.
@@ -56,7 +64,8 @@ crates/ide-sdk/src/java.rs). It was translated and modified for Lithe and moved
 here from the Lithe repository; the file names its origin.
 
 Lithe is not affiliated with OpenIDEA, JetBrains s.r.o., the Eclipse
-Foundation, Microsoft or their products.
+Foundation, Microsoft, Oracle or their products. Java is a trademark of Oracle
+and/or its affiliates; the Java logo is used only to identify Java support.
 
 Rust build dependency license texts and a per-file SHA-256 manifest are
 provided under licenses/rust/ in distributed plugin archives. The manifest
