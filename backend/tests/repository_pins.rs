@@ -340,6 +340,17 @@ fn managed_dependencies_pin_all_six_platforms_and_bind_only_the_service_tool() {
                 assert_eq!(dependency["version"], pins["version"]);
                 assert_eq!(artifact["url"], pins["archiveURL"]);
                 assert_eq!(artifact["sha256"], pins["archiveSHA256"]);
+                let mirrors = artifact["mirrors"].as_array().expect("jdtls mirrors array");
+                assert!(!mirrors.is_empty(), "jdtls mirrors must not be empty");
+                for mirror in mirrors {
+                    assert!(
+                        mirror
+                            .as_str()
+                            .is_some_and(|value| value.starts_with("https://")),
+                        "jdtls mirror must be HTTPS: {mirror}"
+                    );
+                }
+                assert_eq!(artifact["mirrors"], pins["archiveMirrors"]);
             }
         }
         assert_eq!(

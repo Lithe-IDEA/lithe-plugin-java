@@ -106,6 +106,9 @@
             "os": "linux",
             "arch": "arm64",
             "url": "https://download.eclipse.org/jdtls/milestones/1.61.0/jdt-language-server-1.61.0-202609031315.tar.gz",
+            "mirrors": [
+              "https://cnb.cool/lithe-idea/Lithe-store/-/releases/download/managed-runtimes/jdt-language-server-1.61.0-202609031315.tar.gz"
+            ],
             "sha256": "338e7e73d61836651ba2453919a0d34fa763eb4e7c03342092309bffb8934c64",
             "archive": "tar.gz",
             "home": ""
@@ -114,6 +117,9 @@
             "os": "linux",
             "arch": "x86_64",
             "url": "https://download.eclipse.org/jdtls/milestones/1.61.0/jdt-language-server-1.61.0-202609031315.tar.gz",
+            "mirrors": [
+              "https://cnb.cool/lithe-idea/Lithe-store/-/releases/download/managed-runtimes/jdt-language-server-1.61.0-202609031315.tar.gz"
+            ],
             "sha256": "338e7e73d61836651ba2453919a0d34fa763eb4e7c03342092309bffb8934c64",
             "archive": "tar.gz",
             "home": ""
@@ -122,6 +128,9 @@
             "os": "macos",
             "arch": "arm64",
             "url": "https://download.eclipse.org/jdtls/milestones/1.61.0/jdt-language-server-1.61.0-202609031315.tar.gz",
+            "mirrors": [
+              "https://cnb.cool/lithe-idea/Lithe-store/-/releases/download/managed-runtimes/jdt-language-server-1.61.0-202609031315.tar.gz"
+            ],
             "sha256": "338e7e73d61836651ba2453919a0d34fa763eb4e7c03342092309bffb8934c64",
             "archive": "tar.gz",
             "home": ""
@@ -130,6 +139,9 @@
             "os": "macos",
             "arch": "x86_64",
             "url": "https://download.eclipse.org/jdtls/milestones/1.61.0/jdt-language-server-1.61.0-202609031315.tar.gz",
+            "mirrors": [
+              "https://cnb.cool/lithe-idea/Lithe-store/-/releases/download/managed-runtimes/jdt-language-server-1.61.0-202609031315.tar.gz"
+            ],
             "sha256": "338e7e73d61836651ba2453919a0d34fa763eb4e7c03342092309bffb8934c64",
             "archive": "tar.gz",
             "home": ""
@@ -138,6 +150,9 @@
             "os": "windows",
             "arch": "arm64",
             "url": "https://download.eclipse.org/jdtls/milestones/1.61.0/jdt-language-server-1.61.0-202609031315.tar.gz",
+            "mirrors": [
+              "https://cnb.cool/lithe-idea/Lithe-store/-/releases/download/managed-runtimes/jdt-language-server-1.61.0-202609031315.tar.gz"
+            ],
             "sha256": "338e7e73d61836651ba2453919a0d34fa763eb4e7c03342092309bffb8934c64",
             "archive": "tar.gz",
             "home": ""
@@ -146,6 +161,9 @@
             "os": "windows",
             "arch": "x86_64",
             "url": "https://download.eclipse.org/jdtls/milestones/1.61.0/jdt-language-server-1.61.0-202609031315.tar.gz",
+            "mirrors": [
+              "https://cnb.cool/lithe-idea/Lithe-store/-/releases/download/managed-runtimes/jdt-language-server-1.61.0-202609031315.tar.gz"
+            ],
             "sha256": "338e7e73d61836651ba2453919a0d34fa763eb4e7c03342092309bffb8934c64",
             "archive": "tar.gz",
             "home": ""
