@@ -1,0 +1,8 @@
+Manifest-Version: 1.0
+Bundle-ManifestVersion: 2
+Bundle-Name: Lithe Java Debug Adapter
+Bundle-SymbolicName: io.github.lithe_idea.java.debug;singleton:=true
+Bundle-Version: 1.0.0
+Bundle-Vendor: Lithe Community
+Fragment-Host: com.microsoft.java.debug.plugin;bundle-version="[0.53.2,0.53.3)"
+Bundle-RequiredExecutionEnvironment: JavaSE-21

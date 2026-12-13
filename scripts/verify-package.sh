@@ -94,6 +94,10 @@ for directory in jdtls-extensions/java-debug jdtls-extensions/java-test/extensio
     [[ -n "$(find "$PACKAGE/$directory" -maxdepth 1 -name '*.jar' -print -quit 2>/dev/null)" ]] ||
         fail "extension bundle directory $directory holds no bundles"
 done
+for prefix in com.microsoft.java.debug.plugin- io.github.lithe_idea.java.debug_; do
+    bundles=("$PACKAGE/jdtls-extensions/java-debug/$prefix"*.jar(N.))
+    (( ${#bundles} == 1 )) || fail "expected exactly one Java Debug bundle matching $prefix*.jar"
+done
 for license in lombok/LICENSE-MIT.txt java-debug/LICENSE-EPL-1.0.txt java-test/LICENSE-MIT.txt; do
     [[ -f "$PACKAGE/jdtls-extensions/$license" ]] || fail "missing third-party license jdtls-extensions/$license"
 done

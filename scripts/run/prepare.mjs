@@ -7,7 +7,7 @@ import {cpSync,existsSync,mkdirSync,mkdtempSync,readFileSync,renameSync,rmSync,w
 import {basename,dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {prepareTestJDK} from '../package/prepare-test-jdk.mjs';
-import {buildProjectModelBundle} from '../package/project-model-bundle.mjs';
+import {buildExtensionBundles} from '../package/project-model-bundle.mjs';
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../..');
 const stage=join(root,'.artifacts/run');
@@ -76,7 +76,7 @@ export function prepareRunPackage(backend){
   for(const name of ['lombok','java-debug','java-test','manifest.json'])cpSync(join(home,name),join(pkg,'jdtls-extensions',name),{recursive:true});
   process.env.LITHE_JAVAC=join(jdk,'bin',process.platform==='win32'?'javac.exe':'javac');
   process.env.LITHE_JAR=join(jdk,'bin',process.platform==='win32'?'jar.exe':'jar');
-  buildProjectModelBundle(home,join(pkg,'jdtls-extensions'));
+  buildExtensionBundles(home,join(pkg,'jdtls-extensions'));
   return {pkg,home,java,jdk};
  }catch(error){rmSync(pkg,{recursive:true,force:true});throw error;}
 }

@@ -227,6 +227,12 @@ JDT 语义识别当前文件中的 `main`、JUnit 类和方法，提供 Run/Debu
 
 六个平台都有官方完整 JDK 下载声明；这不代表六个平台的插件都已实机验收。Windows ARM64 原生插件包仍以宿主和后端发布支持为前提，见[验证矩阵](docs/feature-matrix.md)。
 
+## 调试变量：Set Value
+
+在暂停栈帧的变量树中，选中对象数组或 `List` 的下标行，直接输入 Java 表达式，例如 `new Integer(3)`、`local`、`"aaaaa"` 或 `null`。表达式和 `List.set` 都可能产生副作用；失败不会自动重试，也不保证回滚。`String[]` 和基本类型数组仍走 java-debug 的直接写入，路径中的反斜杠不用按 Java 源码再转义。显式的“按表达式赋值”仍使用原有求值通道。
+
+`jdtls-extension/debug` 是固定 java-debug 0.53.2 的 OSGi fragment。`scripts/package/project-model-bundle.mjs` 校验上游 JAR 的 SHA-256 后取出内嵌 core 作为编译依赖，单独生成 fragment 放入 `jdtls-extensions/java-debug/`，不修改上游 JAR。升级上游时须复核 fragment 版本范围、内部作用域传递、逻辑列表和求值行为。通过 `node scripts/run/test-set-value.mjs <插件包目录>` 运行真实 JDT LS / JVM 回归；外部运行环境可用 `LITHE_TEST_JDTLS_HOME` 和 `LITHE_TEST_JDTLS_JAVA` 指定。
+
 ## 工作方式
 
 - Java 专属的 URI、JDT 初始化、编译/运行/调试和长 classpath 规划属于本插件及成熟上游；宿主只提供通用服务。
