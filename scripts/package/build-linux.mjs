@@ -7,7 +7,7 @@ import {chmodSync,cpSync,mkdirSync,readFileSync,rmSync,mkdtempSync,readdirSync,l
 import {join,resolve} from 'node:path';
 import {architectures,root,digest,verifyELF,verifyBinary} from './linux-runtime.mjs';
 import {collectNotices,verifyNotices} from './collect-notices.mjs';
-import {BUNDLE_DIRECTORY,buildProjectModelBundle} from './project-model-bundle.mjs';
+import {BUNDLE_DIRECTORY,buildExtensionBundles} from './project-model-bundle.mjs';
 const arch=process.argv[2];const target=architectures[arch];
 if(!target)throw Error('Usage: node scripts/package/build-linux.mjs arm64|x64 [native-backend]');
 const run=(exe,args,options={})=>execFileSync(exe,args,{cwd:root,timeout:600000,stdio:['ignore','pipe','inherit'],...options});
@@ -44,7 +44,7 @@ try{
  for(const name of ['icons','templates','l10n','grammars'])cpSync(join(root,id,name),join(pkg,name),{recursive:true});
  const destination=join(pkg,'jdtls-extensions');mkdirSync(destination);
  for(const name of extensions)cpSync(join(jdt,name),join(destination,name),{recursive:true});
- buildProjectModelBundle(jdt,destination);
+ buildExtensionBundles(jdt,destination);
  mkdirSync(join(pkg,'bin'));cpSync(backend,join(pkg,manifest.backend.launch.path));chmodSync(join(pkg,manifest.backend.launch.path),0o755);
  collectNotices(pkg);verify(pkg);
  const dist=join(root,'dist');mkdirSync(dist,{recursive:true});

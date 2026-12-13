@@ -743,7 +743,7 @@
       "selectors": [{"targetKinds": ["connection"], "languageIDs": ["java"]}],
       "launch": {
         "transport": "tcpLanguageServer",
-        "endpoint": {"languageID": "java", "command": "vscode.java.startDebugSession"}
+        "endpoint": {"languageID": "java", "command": "lithe.java.startDebugSession"}
       },
       "configurations": {
         "attach": {"targetBindings": {"connection": {"host": "hostName", "port": "port"}}}

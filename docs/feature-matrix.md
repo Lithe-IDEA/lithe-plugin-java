@@ -1,5 +1,11 @@
 # 功能验证矩阵
 
+## 调试变量（[Lithe-IDEA #3045](https://github.com/1lck/Lithe-IDEA/pull/3045)）
+
+| 能力 | macOS | Windows | Linux | 证据 |
+| --- | --- | --- | --- | --- |
+| 暂停栈帧中的对象数组、逻辑 List 下标一步 `setVariable`；保留 String[] 和基本类型直接写入 | arm64 verified（DAP） | implemented / pending | implemented / pending | `scripts/run/test-set-value.mjs`：JDT LS 1.61.0、java-debug 0.53.2、Temurin 25.0.5。真实 JVM 读回非顶帧变量、分页嵌套数组、装箱值、null、反斜杠和清空；右值抛异常与写入后抛异常均只执行一次。未验收桌面窗口。 |
+
 ## 传统工程项目结构与目录标记
 
 | 能力 | macOS | Windows | Linux | 证据 |
