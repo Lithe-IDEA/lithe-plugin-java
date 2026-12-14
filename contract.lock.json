@@ -1,10 +1,10 @@
 {
   "repository": "https://github.com/Lithe-IDEA/Lithe-core-rust",
-  "commit": "a1a792a5a3b2284720d3209b7a9c93394c365c18",
+  "commit": "46172a6d97d32667fd12c5de1e722d14e132093d",
   "schemas": [
     {
       "path": "plugin-manifest.schema.json",
-      "sha256": "977000c699a1e363994e247ff0169460c9e4ea2d2287102f0009c52beadf8836"
+      "sha256": "9df6d246c4f280229df8bb2370066d6d4d703233fb13a30efa6d1e4fe5521729"
     },
     {
       "path": "plugin-ui.schema.json",

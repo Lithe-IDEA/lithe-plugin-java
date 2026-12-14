@@ -10,6 +10,608 @@
       "function": "java.resolveRuntimes",
       "timeoutMilliseconds": 30000
     },
+    "toolDownloads": [
+      {
+        "id": "temurin-8",
+        "version": "8.0",
+        "tool": "java",
+        "artifacts": [
+          {
+            "os": "linux",
+            "arch": "arm64",
+            "url": "https://github.com/adoptium/temurin8-binaries/releases/download/jdk8u514-b01/OpenJDK8U-jdk_aarch64_linux_hotspot_8u514b01.tar.gz",
+            "sha256": "41e3284f630ba8d3543e7f7395ae433406bedff926c23ce70a97373aa8930f92",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk8u514-b01",
+            "home": "",
+            "executable": "bin/java"
+          },
+          {
+            "os": "linux",
+            "arch": "x86_64",
+            "url": "https://github.com/adoptium/temurin8-binaries/releases/download/jdk8u514-b01/OpenJDK8U-jdk_x64_linux_hotspot_8u514b01.tar.gz",
+            "sha256": "27eda854481d20806d918b30cdd417c6bed4fd15882e24f3595dc8ae7fb5d095",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk8u514-b01",
+            "home": "",
+            "executable": "bin/java"
+          },
+          {
+            "os": "macos",
+            "arch": "x86_64",
+            "url": "https://github.com/adoptium/temurin8-binaries/releases/download/jdk8u514-b01/OpenJDK8U-jdk_x64_mac_hotspot_8u514b01.tar.gz",
+            "sha256": "c365dded7ceab54c69de6834ba59ff9405c21731770bd929c19b82106e72c7fd",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk8u514-b01",
+            "home": "Contents/Home",
+            "executable": "bin/java"
+          },
+          {
+            "os": "windows",
+            "arch": "x86_64",
+            "url": "https://github.com/adoptium/temurin8-binaries/releases/download/jdk8u514-b01/OpenJDK8U-jdk_x64_windows_hotspot_8u514b01.zip",
+            "sha256": "c26f8d03fdebd096851fd1affedf1bffea065073931caa898ea4af64d06e8a47",
+            "archive": "zip",
+            "stripPrefix": "jdk8u514-b01",
+            "home": "",
+            "executable": "bin/java.exe"
+          }
+        ]
+      },
+      {
+        "id": "temurin-11",
+        "version": "11.0.33.1",
+        "tool": "java",
+        "artifacts": [
+          {
+            "os": "linux",
+            "arch": "arm64",
+            "url": "https://github.com/adoptium/temurin11-binaries/releases/download/jdk-11.0.33.1%2B1/OpenJDK11U-jdk_aarch64_linux_hotspot_11.0.33.1_1.tar.gz",
+            "sha256": "275b8e9f4c8892d6cbe1a2009e39124d46f8a22944c9b5722c81edd327947692",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk-11.0.33.1+1",
+            "home": "",
+            "executable": "bin/java"
+          },
+          {
+            "os": "linux",
+            "arch": "x86_64",
+            "url": "https://github.com/adoptium/temurin11-binaries/releases/download/jdk-11.0.33.1%2B1/OpenJDK11U-jdk_x64_linux_hotspot_11.0.33.1_1.tar.gz",
+            "sha256": "3119b6dd17543e8e61fd0186f9325414bf2601270bf1edf8a314b9a51c5fb89d",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk-11.0.33.1+1",
+            "home": "",
+            "executable": "bin/java"
+          },
+          {
+            "os": "macos",
+            "arch": "arm64",
+            "url": "https://github.com/adoptium/temurin11-binaries/releases/download/jdk-11.0.33.1%2B1/OpenJDK11U-jdk_aarch64_mac_hotspot_11.0.33.1_1.tar.gz",
+            "sha256": "8e77a0b5f92b261a81d4a91ecb543f683425d6ffd97e254e39f842eb32aff190",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk-11.0.33.1+1",
+            "home": "Contents/Home",
+            "executable": "bin/java"
+          },
+          {
+            "os": "macos",
+            "arch": "x86_64",
+            "url": "https://github.com/adoptium/temurin11-binaries/releases/download/jdk-11.0.33.1%2B1/OpenJDK11U-jdk_x64_mac_hotspot_11.0.33.1_1.tar.gz",
+            "sha256": "2e1a185a9f09ce85a7d9f6c28c8aa8e913978e92017ca62209e36e51e215091e",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk-11.0.33.1+1",
+            "home": "Contents/Home",
+            "executable": "bin/java"
+          },
+          {
+            "os": "windows",
+            "arch": "x86_64",
+            "url": "https://github.com/adoptium/temurin11-binaries/releases/download/jdk-11.0.33.1%2B1/OpenJDK11U-jdk_x64_windows_hotspot_11.0.33.1_1.zip",
+            "sha256": "e4018284a707cbf7b76ac0daaaa8cfad256fb3282a4b0c1d8b2da2e8f3d14fcb",
+            "archive": "zip",
+            "stripPrefix": "jdk-11.0.33.1+1",
+            "home": "",
+            "executable": "bin/java.exe"
+          }
+        ]
+      },
+      {
+        "id": "temurin-17",
+        "version": "17.0.21.1",
+        "tool": "java",
+        "artifacts": [
+          {
+            "os": "linux",
+            "arch": "arm64",
+            "url": "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_aarch64_linux_hotspot_17.0.21.1_2.tar.gz",
+            "sha256": "1d808f4b558e9de63d8ba3ead21ffc8b9de204894eff3c19d52c1480aa17cc58",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk-17.0.21.1+2",
+            "home": "",
+            "executable": "bin/java"
+          },
+          {
+            "os": "linux",
+            "arch": "x86_64",
+            "url": "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_x64_linux_hotspot_17.0.21.1_2.tar.gz",
+            "sha256": "0b0ac5eab6db6abaec68c9913bcddb31321e5da411c45073d520d9c125e6f7b4",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk-17.0.21.1+2",
+            "home": "",
+            "executable": "bin/java"
+          },
+          {
+            "os": "macos",
+            "arch": "arm64",
+            "url": "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_aarch64_mac_hotspot_17.0.21.1_2.tar.gz",
+            "sha256": "2a88ccb044a8fb00957be93245da6357c11b55717511509d147cbcc5d93b2109",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk-17.0.21.1+2",
+            "home": "Contents/Home",
+            "executable": "bin/java"
+          },
+          {
+            "os": "macos",
+            "arch": "x86_64",
+            "url": "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_x64_mac_hotspot_17.0.21.1_2.tar.gz",
+            "sha256": "63a1469b52a8063a9f70e539f815093f3a33ef71e6f901b5f43545dbe4e72858",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk-17.0.21.1+2",
+            "home": "Contents/Home",
+            "executable": "bin/java"
+          },
+          {
+            "os": "windows",
+            "arch": "x86_64",
+            "url": "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_x64_windows_hotspot_17.0.21.1_2.zip",
+            "sha256": "eafba0944f777abdc74d5aad16049c9b5a1275b6ce99e2939ba9f7f3e6f08c87",
+            "archive": "zip",
+            "stripPrefix": "jdk-17.0.21.1+2",
+            "home": "",
+            "executable": "bin/java.exe"
+          }
+        ]
+      },
+      {
+        "id": "temurin-21",
+        "version": "21.0.13.1",
+        "tool": "java",
+        "artifacts": [
+          {
+            "os": "linux",
+            "arch": "arm64",
+            "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_aarch64_linux_hotspot_21.0.13.1_2.tar.gz",
+            "sha256": "8c72816a6b308842d5ed1f13e5826b69c567da4784f7238d7e800efa71fe54b1",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk-21.0.13.1+2",
+            "home": "",
+            "executable": "bin/java"
+          },
+          {
+            "os": "linux",
+            "arch": "x86_64",
+            "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz",
+            "sha256": "bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk-21.0.13.1+2",
+            "home": "",
+            "executable": "bin/java"
+          },
+          {
+            "os": "macos",
+            "arch": "arm64",
+            "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.13.1_2.tar.gz",
+            "sha256": "48067f2b7c958ed104a9d8a5749be7d25220b0a356b4d2d1bcfaab3e16ad0b14",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk-21.0.13.1+2",
+            "home": "Contents/Home",
+            "executable": "bin/java"
+          },
+          {
+            "os": "macos",
+            "arch": "x86_64",
+            "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_mac_hotspot_21.0.13.1_2.tar.gz",
+            "sha256": "1b5eff1741bb83d32e2e19aade71452bb42e40f047c01d3e178d438304c9a26d",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk-21.0.13.1+2",
+            "home": "Contents/Home",
+            "executable": "bin/java"
+          },
+          {
+            "os": "windows",
+            "arch": "x86_64",
+            "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip",
+            "sha256": "bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2",
+            "archive": "zip",
+            "stripPrefix": "jdk-21.0.13.1+2",
+            "home": "",
+            "executable": "bin/java.exe"
+          }
+        ]
+      },
+      {
+        "id": "temurin-25",
+        "version": "25.0.5.1",
+        "tool": "java",
+        "artifacts": [
+          {
+            "os": "linux",
+            "arch": "arm64",
+            "url": "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_aarch64_linux_hotspot_25.0.5.1_2.tar.gz",
+            "sha256": "c37879e0d08eeb1baa69fcbb7758cd455b7b1c0ceab1e2a136ccb1713c530984",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk-25.0.5.1+2",
+            "home": "",
+            "executable": "bin/java"
+          },
+          {
+            "os": "linux",
+            "arch": "x86_64",
+            "url": "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_x64_linux_hotspot_25.0.5.1_2.tar.gz",
+            "sha256": "760f91b22c3efc9bd1b64ff950598231be82928cc807e30691a0e7a2995a62c0",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk-25.0.5.1+2",
+            "home": "",
+            "executable": "bin/java"
+          },
+          {
+            "os": "macos",
+            "arch": "arm64",
+            "url": "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_aarch64_mac_hotspot_25.0.5.1_2.tar.gz",
+            "sha256": "248353ea41be39d5d2c1c67c7ce0ae4d1668966aacd0c5308464bc1be42f677b",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk-25.0.5.1+2",
+            "home": "Contents/Home",
+            "executable": "bin/java"
+          },
+          {
+            "os": "macos",
+            "arch": "x86_64",
+            "url": "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_x64_mac_hotspot_25.0.5.1_2.tar.gz",
+            "sha256": "b4b96fb7b9babd1b4faab1238e1835d0d7dd77b0690d220643c749a9ac00db36",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk-25.0.5.1+2",
+            "home": "Contents/Home",
+            "executable": "bin/java"
+          },
+          {
+            "os": "windows",
+            "arch": "x86_64",
+            "url": "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_x64_windows_hotspot_25.0.5.1_2.zip",
+            "sha256": "849d380ab0a64d9098e7d3a2de28beb73841c3b255c8284f019ccd8748c5eb5b",
+            "archive": "zip",
+            "stripPrefix": "jdk-25.0.5.1+2",
+            "home": "",
+            "executable": "bin/java.exe"
+          }
+        ]
+      },
+      {
+        "id": "zulu-8",
+        "version": "8.0",
+        "tool": "java",
+        "artifacts": [
+          {
+            "os": "linux",
+            "arch": "arm64",
+            "url": "https://cdn.azul.com/zulu/bin/zulu8.98.0.201-ca-jdk8.0.514-linux_aarch64.tar.gz",
+            "sha256": "2a8b15fcccadfc7b5c2904f078ef2de56aeb76aae661b95ab527ffeadf0cd592",
+            "archive": "tar.gz",
+            "stripPrefix": "zulu8.98.0.201-ca-jdk8.0.514-linux_aarch64",
+            "home": "",
+            "executable": "bin/java"
+          },
+          {
+            "os": "linux",
+            "arch": "x86_64",
+            "url": "https://cdn.azul.com/zulu/bin/zulu8.98.0.201-ca-jdk8.0.514-linux_x64.tar.gz",
+            "sha256": "16a4c55c3061ee41e94edb109f5aea1c55a2952d37e25e215d478b8347350860",
+            "archive": "tar.gz",
+            "stripPrefix": "zulu8.98.0.201-ca-jdk8.0.514-linux_x64",
+            "home": "",
+            "executable": "bin/java"
+          },
+          {
+            "os": "macos",
+            "arch": "arm64",
+            "url": "https://cdn.azul.com/zulu/bin/zulu8.98.0.201-ca-jdk8.0.514-macosx_aarch64.tar.gz",
+            "sha256": "792935f732653f5c4fd4cdc68e3ade65cb1fa1fda6b6769fc5dd8098b330b298",
+            "archive": "tar.gz",
+            "stripPrefix": "zulu8.98.0.201-ca-jdk8.0.514-macosx_aarch64",
+            "home": "Contents/Home",
+            "executable": "bin/java"
+          },
+          {
+            "os": "macos",
+            "arch": "x86_64",
+            "url": "https://cdn.azul.com/zulu/bin/zulu8.98.0.201-ca-jdk8.0.514-macosx_x64.tar.gz",
+            "sha256": "49fc194f8ed1c7d1757ede4d7055f32afa4544b613e3b595d38441419002f759",
+            "archive": "tar.gz",
+            "stripPrefix": "zulu8.98.0.201-ca-jdk8.0.514-macosx_x64",
+            "home": "Contents/Home",
+            "executable": "bin/java"
+          },
+          {
+            "os": "windows",
+            "arch": "x86_64",
+            "url": "https://cdn.azul.com/zulu/bin/zulu8.98.0.201-ca-jdk8.0.514-win_x64.zip",
+            "sha256": "ab833a2af66a80e003dacc97c598eaa8fa1a54c2be441e661ef80214eba99a97",
+            "archive": "zip",
+            "stripPrefix": "zulu8.98.0.201-ca-jdk8.0.514-win_x64",
+            "home": "",
+            "executable": "bin/java.exe"
+          }
+        ]
+      },
+      {
+        "id": "microsoft-11",
+        "version": "11.0.33.1",
+        "tool": "java",
+        "artifacts": [
+          {
+            "os": "linux",
+            "arch": "arm64",
+            "url": "https://download.visualstudio.microsoft.com/download/pr/a809f95d-c8f3-491d-950b-cf017329dddf/58da017c3d6c4fbfd9ed145f5e6295aa/microsoft-jdk-11.0.33.1-linux-aarch64.tar.gz",
+            "sha256": "a9c956a2d4e9e141e08b9b44784630c8d463ea75619d139323df44bf4c6d5d2b",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk-11.0.33.1+1",
+            "home": "",
+            "executable": "bin/java"
+          },
+          {
+            "os": "linux",
+            "arch": "x86_64",
+            "url": "https://download.visualstudio.microsoft.com/download/pr/a809f95d-c8f3-491d-950b-cf017329dddf/9c79eb1549f2d9a4d4338ae4d9fbfd15/microsoft-jdk-11.0.33.1-linux-x64.tar.gz",
+            "sha256": "30399204b543a16f398c21c2a6fbcf781e75f4eb1bf489ba419eb1c4d5e47337",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk-11.0.33.1+1",
+            "home": "",
+            "executable": "bin/java"
+          },
+          {
+            "os": "macos",
+            "arch": "arm64",
+            "url": "https://download.visualstudio.microsoft.com/download/pr/a809f95d-c8f3-491d-950b-cf017329dddf/a3051f39fccaddbff93596bb4bbc3f1a/microsoft-jdk-11.0.33.1-macos-aarch64.tar.gz",
+            "sha256": "45ade32d78b17c89bec096365c4ca80d21f15cfa5d7ea915b660c93bb3c5a7c6",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk-11.0.33.1+1",
+            "home": "Contents/Home",
+            "executable": "bin/java"
+          },
+          {
+            "os": "macos",
+            "arch": "x86_64",
+            "url": "https://download.visualstudio.microsoft.com/download/pr/a809f95d-c8f3-491d-950b-cf017329dddf/ae6a37f46b0747f4f83ebcfd74bddcbf/microsoft-jdk-11.0.33.1-macos-x64.tar.gz",
+            "sha256": "c585d6352b65160f8472633e16fafdce320089f4f9239877383c503165c93c18",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk-11.0.33.1+1",
+            "home": "Contents/Home",
+            "executable": "bin/java"
+          },
+          {
+            "os": "windows",
+            "arch": "arm64",
+            "url": "https://download.visualstudio.microsoft.com/download/pr/a809f95d-c8f3-491d-950b-cf017329dddf/01931f50e96b01e6cf889d0dd71227a9/microsoft-jdk-11.0.33.1-windows-aarch64.zip",
+            "sha256": "5a4a0f5448da11c756a7d45e2030d3063bce78d05630b16129c326dacea3d7da",
+            "archive": "zip",
+            "stripPrefix": "jdk-11.0.33.1+1",
+            "home": "",
+            "executable": "bin/java.exe"
+          },
+          {
+            "os": "windows",
+            "arch": "x86_64",
+            "url": "https://download.visualstudio.microsoft.com/download/pr/a809f95d-c8f3-491d-950b-cf017329dddf/ba67c671843299f841d03bd7e8d52b25/microsoft-jdk-11.0.33.1-windows-x64.zip",
+            "sha256": "6311c3ddaddb458c72b2bdfdb4c1e8f457b0f5b9d21d0121c34551bb740f4a11",
+            "archive": "zip",
+            "stripPrefix": "jdk-11.0.33.1+1",
+            "home": "",
+            "executable": "bin/java.exe"
+          }
+        ]
+      },
+      {
+        "id": "microsoft-17",
+        "version": "17.0.21.1",
+        "tool": "java",
+        "artifacts": [
+          {
+            "os": "linux",
+            "arch": "arm64",
+            "url": "https://download.visualstudio.microsoft.com/download/pr/0c51dbc9-60e3-4f86-8bb5-c028c9b7fc63/54fcd354f4c5f67cbd7c847de6afe78f/microsoft-jdk-17.0.21.1-linux-aarch64.tar.gz",
+            "sha256": "409eb1b8a2ebf7d972619d8de609b459ca92468f86dbc0df87e3e245078a82b2",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk-17.0.21.1+2",
+            "home": "",
+            "executable": "bin/java"
+          },
+          {
+            "os": "linux",
+            "arch": "x86_64",
+            "url": "https://download.visualstudio.microsoft.com/download/pr/0c51dbc9-60e3-4f86-8bb5-c028c9b7fc63/d3f7e45d00a8b845dc9de42fc63d5547/microsoft-jdk-17.0.21.1-linux-x64.tar.gz",
+            "sha256": "cafc6629e9e8ac25ec4168dbfea1fef9c00293607bfeb9f23dcc5c63b6f3f719",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk-17.0.21.1+2",
+            "home": "",
+            "executable": "bin/java"
+          },
+          {
+            "os": "macos",
+            "arch": "arm64",
+            "url": "https://download.visualstudio.microsoft.com/download/pr/0c51dbc9-60e3-4f86-8bb5-c028c9b7fc63/7b84c07eda0084b4422cbf4be3e87e94/microsoft-jdk-17.0.21.1-macos-aarch64.tar.gz",
+            "sha256": "f62a02db54516e248eec2d530f60aea4bf90c403b7491162563140d24274389f",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk-17.0.21.1+2",
+            "home": "Contents/Home",
+            "executable": "bin/java"
+          },
+          {
+            "os": "macos",
+            "arch": "x86_64",
+            "url": "https://download.visualstudio.microsoft.com/download/pr/0c51dbc9-60e3-4f86-8bb5-c028c9b7fc63/9acefe1479ce30a9aa08760b640a3d2d/microsoft-jdk-17.0.21.1-macos-x64.tar.gz",
+            "sha256": "c8bf026acc9e9a93965e245a796648270318a22e02bf1858f16fa3483fc3855a",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk-17.0.21.1+2",
+            "home": "Contents/Home",
+            "executable": "bin/java"
+          },
+          {
+            "os": "windows",
+            "arch": "arm64",
+            "url": "https://download.visualstudio.microsoft.com/download/pr/0c51dbc9-60e3-4f86-8bb5-c028c9b7fc63/dbff33e6d75e5282b08e13f09260d086/microsoft-jdk-17.0.21.1-windows-aarch64.zip",
+            "sha256": "40aa108f0aa028b26241a82e4787449139a98601f6e027504af82a191659abd8",
+            "archive": "zip",
+            "stripPrefix": "jdk-17.0.21.1+2",
+            "home": "",
+            "executable": "bin/java.exe"
+          },
+          {
+            "os": "windows",
+            "arch": "x86_64",
+            "url": "https://download.visualstudio.microsoft.com/download/pr/0c51dbc9-60e3-4f86-8bb5-c028c9b7fc63/b628e110a3ef603aa695752b657879ae/microsoft-jdk-17.0.21.1-windows-x64.zip",
+            "sha256": "364901796b376c427b4a0ff1caebc7ed37c0b055d6a1846b2e2258fc3b166683",
+            "archive": "zip",
+            "stripPrefix": "jdk-17.0.21.1+2",
+            "home": "",
+            "executable": "bin/java.exe"
+          }
+        ]
+      },
+      {
+        "id": "microsoft-21",
+        "version": "21.0.13.1",
+        "tool": "java",
+        "artifacts": [
+          {
+            "os": "linux",
+            "arch": "arm64",
+            "url": "https://download.visualstudio.microsoft.com/download/pr/8655481c-e073-4a0f-9299-24a100f77097/13712e89fdf830c4cb23f746b569be3e/microsoft-jdk-21.0.13.1-linux-aarch64.tar.gz",
+            "sha256": "33ab066b5a4b8a10ffe01c6eaf917abc426f35de00bf7bf748ff56806ccd81ea",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk-21.0.13.1+2",
+            "home": "",
+            "executable": "bin/java"
+          },
+          {
+            "os": "linux",
+            "arch": "x86_64",
+            "url": "https://download.visualstudio.microsoft.com/download/pr/8655481c-e073-4a0f-9299-24a100f77097/fc4c9ddf03be3046a296127fc5b5962f/microsoft-jdk-21.0.13.1-linux-x64.tar.gz",
+            "sha256": "db216ae5c3a06bbaa0753a3ee538398da41ff6b44037f71c27a20bc4521733b7",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk-21.0.13.1+2",
+            "home": "",
+            "executable": "bin/java"
+          },
+          {
+            "os": "macos",
+            "arch": "arm64",
+            "url": "https://download.visualstudio.microsoft.com/download/pr/8655481c-e073-4a0f-9299-24a100f77097/db8ea89521d2f2c94badbe05b3f87170/microsoft-jdk-21.0.13.1-macos-aarch64.tar.gz",
+            "sha256": "dfdde2116c13f8f6674d595753e70095f42085bf243195923e2e09d4c6cb06b8",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk-21.0.13.1+2",
+            "home": "Contents/Home",
+            "executable": "bin/java"
+          },
+          {
+            "os": "macos",
+            "arch": "x86_64",
+            "url": "https://download.visualstudio.microsoft.com/download/pr/8655481c-e073-4a0f-9299-24a100f77097/f37287100f87e597fb508d551c8d0677/microsoft-jdk-21.0.13.1-macos-x64.tar.gz",
+            "sha256": "c7294afbf4747caa23845cf375a1d86a83a586f751c801c362cfff3780d755a6",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk-21.0.13.1+2",
+            "home": "Contents/Home",
+            "executable": "bin/java"
+          },
+          {
+            "os": "windows",
+            "arch": "arm64",
+            "url": "https://download.visualstudio.microsoft.com/download/pr/8655481c-e073-4a0f-9299-24a100f77097/623bab66c9ef9833fc352762ae9e09cf/microsoft-jdk-21.0.13.1-windows-aarch64.zip",
+            "sha256": "3545c14d3706dbea3165e8ab9bcc157f62ebed0da917b984cc02f577597ec991",
+            "archive": "zip",
+            "stripPrefix": "jdk-21.0.13.1+2",
+            "home": "",
+            "executable": "bin/java.exe"
+          },
+          {
+            "os": "windows",
+            "arch": "x86_64",
+            "url": "https://download.visualstudio.microsoft.com/download/pr/8655481c-e073-4a0f-9299-24a100f77097/b06c72832c1cb5c16bd85a1fba2c309d/microsoft-jdk-21.0.13.1-windows-x64.zip",
+            "sha256": "206e1fff36e6651cf3317901f185b66e755b4a4cbac916260b3595444deb5452",
+            "archive": "zip",
+            "stripPrefix": "jdk-21.0.13.1+2",
+            "home": "",
+            "executable": "bin/java.exe"
+          }
+        ]
+      },
+      {
+        "id": "microsoft-25",
+        "version": "25.0.5.1",
+        "tool": "java",
+        "artifacts": [
+          {
+            "os": "linux",
+            "arch": "arm64",
+            "url": "https://download.visualstudio.microsoft.com/download/pr/b06e42d9-c16f-439b-b399-bd37144ef051/0b91c1081d1859a4ddc8891c908f1602/microsoft-jdk-25.0.5.1-linux-aarch64.tar.gz",
+            "sha256": "bae16f414b940455a6642580e3ba1d24f27e043892ead6cdfb5641332f6ce60d",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk-25.0.5.1+2",
+            "home": "",
+            "executable": "bin/java"
+          },
+          {
+            "os": "linux",
+            "arch": "x86_64",
+            "url": "https://download.visualstudio.microsoft.com/download/pr/b06e42d9-c16f-439b-b399-bd37144ef051/9f52ddf799d392e1f45c2c39482f4a49/microsoft-jdk-25.0.5.1-linux-x64.tar.gz",
+            "sha256": "324a459d9263a8d4dfb8984ab951cf85808c3a67cfc26d015ae691dea36980c3",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk-25.0.5.1+2",
+            "home": "",
+            "executable": "bin/java"
+          },
+          {
+            "os": "macos",
+            "arch": "arm64",
+            "url": "https://download.visualstudio.microsoft.com/download/pr/b06e42d9-c16f-439b-b399-bd37144ef051/58cef95fefd43b2a3e2af5e9b06a46e8/microsoft-jdk-25.0.5.1-macos-aarch64.tar.gz",
+            "sha256": "30a242c5235b7c2a864c3a37ccc0418cc040232db283a175a8908f727678c25a",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk-25.0.5.1+2",
+            "home": "Contents/Home",
+            "executable": "bin/java"
+          },
+          {
+            "os": "macos",
+            "arch": "x86_64",
+            "url": "https://download.visualstudio.microsoft.com/download/pr/b06e42d9-c16f-439b-b399-bd37144ef051/8b12120e2a6cf05a8cab16694d98b988/microsoft-jdk-25.0.5.1-macos-x64.tar.gz",
+            "sha256": "76b22f67a81801b9ea3d2d3f4805a26dd49dd97ac213e838593d492a3fe6ec70",
+            "archive": "tar.gz",
+            "stripPrefix": "jdk-25.0.5.1+2",
+            "home": "Contents/Home",
+            "executable": "bin/java"
+          },
+          {
+            "os": "windows",
+            "arch": "arm64",
+            "url": "https://download.visualstudio.microsoft.com/download/pr/b06e42d9-c16f-439b-b399-bd37144ef051/26dca4ea7402509840edf0f7b4233963/microsoft-jdk-25.0.5.1-windows-aarch64.zip",
+            "sha256": "7d1489ade6ba540211efe5a288c73e8315584d5023da1d2a341428ad15640c9c",
+            "archive": "zip",
+            "stripPrefix": "jdk-25.0.5.1+2",
+            "home": "",
+            "executable": "bin/java.exe"
+          },
+          {
+            "os": "windows",
+            "arch": "x86_64",
+            "url": "https://download.visualstudio.microsoft.com/download/pr/b06e42d9-c16f-439b-b399-bd37144ef051/cea72822a5cf5535da447377d52f9da7/microsoft-jdk-25.0.5.1-windows-x64.zip",
+            "sha256": "0c5f4cbd780990d48727d7b65a7be042936548938b286587748f1c71415cf8ee",
+            "archive": "zip",
+            "stripPrefix": "jdk-25.0.5.1+2",
+            "home": "",
+            "executable": "bin/java.exe"
+          }
+        ]
+      }
+    ],
     "dependencies": [
       {
         "id": "jdk",
