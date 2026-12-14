@@ -112,18 +112,21 @@ pub fn view_function(
         let status = context
             .workspace_context()
             .and_then(|ws| session.service_environment(ws, configured));
-        let environment = match status {
-            Some([server, jdk]) => format!("JDK for JDT LS · Java Support · {jdk} · {server}"),
-            None => format!("JDK for JDT LS · Java Support · {}", words.no_launch),
-        };
         view.push(json!({"type":"button", "id":"read-project-structure",
             "action":"libraries", "text":words.read_structure}));
-        let mut controls = vec![json!({"type":"row", "children":[
-            {"type":"textField", "id":"java-environment", "label":words.environment_title,
-             "info":words.environment_help, "value":environment, "enabled":false, "width":"fill"},
-            {"type":"button", "id":"check-jdtls", "text":words.check_server}
-        ]})];
+        view.push(json!({"type":"section", "title":words.environment_title,
+        "info":words.environment_help, "children":[
+            {"type":"tool", "tool":"java", "choose":true},
+            {"type":"tool", "tool":crate::launch::SERVER_RUNTIME_TOOL, "choose":true}
+        ]}));
         let caption = |text: &str| json!({"type":"label", "style":"caption", "text":text});
+        let mut controls = vec![
+            caption(words.managed_server),
+            json!({"type":"button", "id":"check-jdtls", "text":words.check_server}),
+        ];
+        if let Some([server, jdk]) = status {
+            controls.push(caption(&format!("{}: {server} · {jdk}", words.last_launch)));
+        }
         if check {
             let lines = crate::managed_runtimes::check_local_servers(configured, zh, &|| {
                 context.check_cancelled().map_err(Into::into)
@@ -136,7 +139,7 @@ pub fn view_function(
             json!({"type":"setting", "setting":"logLevel"}),
         ]);
         view.push(
-            json!({"type":"section", "title":words.language_server_section,
+            json!({"type":"section", "title":words.language_server_section, "info":words.server_help,
             "children":controls}),
         );
     }
@@ -342,7 +345,10 @@ struct Words {
     environment_title: &'static str,
     environment_help: &'static str,
     check_server: &'static str,
-    no_launch: &'static str,
+    managed_server: &'static str,
+    server_help: &'static str,
+    last_launch: &'static str,
+    log_sample: &'static str,
     preview_title: &'static str,
     preview_label: &'static str,
     follows_options: &'static str,
@@ -394,9 +400,12 @@ const ZH: Words = Words {
     language_server_section: "语言服务器",
     read_structure: "读取项目结构",
     environment_title: "Java 环境",
-    environment_help: "检查目录会读取本机的语言服务器文件。工具链页可校验完整文件或准备缺失组件。",
+    environment_help: "项目 JDK 用于编译和运行项目。JDT LS 单独使用完整的 JDK 25。选择或添加安装目录后，保存设置才会生效。",
+    managed_server: "JDT LS 1.61.0 · 缺失时由 Lithe 托管下载",
+    server_help: "指定目录优先；留空时先复用托管安装，再查找本机目录。检查只读取本机文件；缺少 JDT LS 或服务 JDK 时，可在工具链页确认下载并校验。",
     check_server: "检查",
-    no_launch: "尚无启动检查结果",
+    last_launch: "上次启动检查",
+    log_sample: "示例日志",
     preview_title: "效果预览",
     preview_label: "Java 语言服务器与工程模型设置预览",
     follows_options: "示例代码，随下方选项即时变化",
@@ -453,9 +462,12 @@ const EN: Words = Words {
     language_server_section: "Language server",
     read_structure: "Read project structure",
     environment_title: "Java environment",
-    environment_help: "Check local language server files here. Open Toolchains to verify their contents or prepare missing components.",
+    environment_help: "The project JDK builds and runs your project. JDT LS uses a separate full JDK 25. Select an installation or add a folder, then apply your changes.",
+    managed_server: "JDT LS 1.61.0 · Managed download by Lithe if missing",
+    server_help: "A selected folder takes priority. Otherwise Lithe checks managed installations, then local folders. Check only inspects local files. Confirm downloads and verify missing components in Toolchains.",
     check_server: "Check",
-    no_launch: "No launch check recorded",
+    last_launch: "Last launch check",
+    log_sample: "Sample log",
     preview_title: "Preview",
     preview_label: "Preview of Java language server and project model settings",
     follows_options: "Sample preview; follows the options below",
@@ -705,7 +717,7 @@ fn squiggle(x0: f64, x1: f64, y: f64) -> String {
     d
 }
 
-fn tail(value: &str, room: usize) -> String {
+pub(crate) fn tail(value: &str, room: usize) -> String {
     let count = value.chars().count();
     if count <= room || room < 2 {
         return value.to_string();
@@ -965,9 +977,14 @@ fn heap_preview(settings: &JavaSettings, words: &Words, box_w: f64) -> Vec<Node>
 
 fn log_preview(level: LogLevel, words: &Words, box_w: f64) -> Vec<Node> {
     let inner_w = box_w - 20.0;
-    let mut nodes = vec![text(10.0, 17.0, "${logDir}/jdt.log", "caption")
-        .color(token("$textMuted"))
-        .max_width(inner_w)];
+    let mut nodes = vec![text(
+        10.0,
+        17.0,
+        &format!("{} · jdt.log", words.log_sample),
+        "caption",
+    )
+    .color(token("$textMuted"))
+    .max_width(inner_w)];
     let lines = [
         (
             "[FINE]   ",
@@ -987,7 +1004,7 @@ fn log_preview(level: LogLevel, words: &Words, box_w: f64) -> Vec<Node> {
             token("$warning"),
             matches!(level, LogLevel::All | LogLevel::Info | LogLevel::Warning),
         ),
-        ("[SEVERE] ", "JDT LS build failed", token("$error"), true),
+        ("[SEVERE] ", words.log_sample, token("$textMuted"), true),
     ];
     for (index, (tag, msg, tag_color, active)) in lines.into_iter().enumerate() {
         let y = 34.0 + index as f64 * 16.0;
@@ -1587,6 +1604,23 @@ mod tests {
                     "{title} ({title_w}) exceeds room ({room}) beside {pill_text}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn log_examples_are_identifiable_even_when_the_preview_title_is_scrolled_away() {
+        for (lang, example) in [("zh-Hans", "示例"), ("en", "Sample")] {
+            let canvas = render_region(
+                "open",
+                LANGUAGE_REGION,
+                lang,
+                Some(594.0),
+                json!({"logLevel":"SEVERE"}),
+                json!({}),
+            );
+            let text = words_of(&canvas);
+            assert!(!text.contains("JDT LS build failed"));
+            assert!(text.contains(&format!("[SEVERE] {example}")), "{text}");
         }
     }
 
