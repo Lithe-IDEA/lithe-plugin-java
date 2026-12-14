@@ -24,19 +24,22 @@ const reference={contextID:'run-test',generation:1};
 const folders=[{rootID:'root',name:'Run actions',path:root,uri:pathToFileURL(root).href}];
 const workspace={...reference,context:reference,authority:{kind:'local'},folders};
 const relative='src/demo/RunSpec.java';
-const source='package demo;\nimport org.junit.Test;\nimport static org.junit.Assert.*;\npublic class RunSpec {\n    public static void main(String[] args) { System.out.println("MAIN_OK"); }\n\n    @Test public void selected() { System.out.println("SELECTED_OK"); assertEquals(4, 2 + 2); }\n\n    @Test public void sibling() { fail("SIBLING_MUST_NOT_RUN"); }\n}\n';
+const mainPath='src/demo/App.java';
+const mainSource='package demo;\npublic class App {\n    public static void main(String[] args) { System.out.println("MAIN_OK"); }\n}\n';
+const source='package demo;\nimport org.junit.Test;\nimport static org.junit.Assert.*;\npublic class RunSpec {\n    @Test public void selected() { System.out.println("SELECTED_OK"); assertEquals(4, 2 + 2); }\n\n    @Test public void sibling() { fail("SIBLING_MUST_NOT_RUN"); }\n}\n';
 mkdirSync(join(root,'src/demo'),{recursive:true});writeFileSync(join(root,relative),source);
+writeFileSync(join(root,mainPath),mainSource);
 // JUnit is a dependency of the Eclipse project, outside the plugin package.
 writeFileSync(join(root,'.project'),'<projectDescription><name>RunActions</name><buildSpec><buildCommand><name>org.eclipse.jdt.core.javabuilder</name></buildCommand></buildSpec><natures><nature>org.eclipse.jdt.core.javanature</nature></natures></projectDescription>');
 writeFileSync(join(root,'.classpath'),'<classpath><classpathentry kind="src" path="src"/><classpathentry kind="con" path="org.eclipse.jdt.launching.JRE_CONTAINER"/><classpathentry kind="con" path="org.eclipse.jdt.junit.JUNIT_CONTAINER/4"/><classpathentry kind="output" path="bin"/></classpath>');
 let backend,server,configuration={},operation=0,saveFailure=false;
-let snapshot={document:{documentID:'document',version:1,path:relative},text:source};
+let snapshot;
 const launches=[],events=[],results=[],summaries=[];
 const inventory=directory=>{const items=[];function visit(path,label){if(statSync(path).isDirectory())for(const name of readdirSync(path).sort())visit(join(path,name),`${label}/${name}`);else items.push([label,createHash('sha256').update(readFileSync(path)).digest('hex')]);}visit(directory,'');return items;};
 const baseline=inventory(pkg),jdtBaseline=inventory(home);
 const platform={os:{win32:'windows',darwin:'macos'}[process.platform]??process.platform,arch:process.arch==='arm64'?'arm64':'x86_64'};
 function invoke(functionID,params){return backend.request('lithe/function/invoke',{functionID,context:reference,operationID:`run-${++operation}`,params},150000);}
-function click(action,version=snapshot.document.version){return invoke('java.runAction',{documentID:'document',expectedVersion:version,actionID:action.id,data:action.invoke.params});}
+function click(action,version=snapshot.document.version){return invoke('java.runAction',{documentID:snapshot.document.documentID,expectedVersion:version,actionID:action.id,data:action.invoke.params});}
 async function check(name,body){const start=performance.now();await body();results.push({name,milliseconds:Math.round(performance.now()-start)});console.log(`PASS ${name}`);}
 function execute(plan){assert.deepEqual(plan.process.executable,{kind:'tool',tool:'java'});assert.equal(plan.temporaryFiles,undefined,'Fixture should not need a classpath JAR');const run=spawnSync(java,plan.process.arguments,{cwd:join(root,plan.process.workingDirectory),encoding:'utf8',timeout:60000,maxBuffer:4*1024*1024,windowsHide:true});backend.notify('lithe/host/run/didExit',{runID:`run-${launches.length}`,exitCode:run.status});assert.ifError(run.error);assert.equal(run.status,0,run.stdout+run.stderr);return run.stdout+run.stderr;}
 try{
@@ -52,7 +55,7 @@ try{
   'lithe/host/languageServer/notify':p=>{if(p.method==='workspace/didChangeConfiguration')configuration=p.params.settings;server?.notify(p.method,p.params);return {};},
   'lithe/host/documents/getSnapshot':()=>snapshot,
   'lithe/host/documents/list':()=>({documents:[snapshot.document]}),
-  'lithe/host/documents/save':()=>{events.push('save');if(saveFailure)throw Error('Test save refused');writeFileSync(join(root,relative),snapshot.text);return {document:snapshot.document};},
+  'lithe/host/documents/save':()=>{events.push('save');if(saveFailure)throw Error('Test save refused');writeFileSync(join(root,snapshot.document.path),snapshot.text);return {document:snapshot.document};},
   'lithe/host/run/start':p=>{events.push('start');launches.push(p);return {runID:`run-${launches.length}`};},
   'lithe/host/window/showInformation':p=>{summaries.push(p);return {};},
   'lithe/host/window/showWarning':p=>{summaries.push(p);return {};},
@@ -66,13 +69,24 @@ try{
  server=new Client(java,launch.arguments,{windowsHide:true,env:{...process.env,...launch.environment},hostRequests:{'workspace/configuration':p=>p.items.map(item=>item.section?item.section.split('.').reduce((value,key)=>value?.[key],configuration)??null:configuration)}});
  await server.request('initialize',{processId:null,rootUri:pathToFileURL(root).href,workspaceFolders:[{uri:pathToFileURL(root).href,name:'Run actions'}],capabilities:{workspace:{configuration:true,workspaceFolders:true},textDocument:{publishDiagnostics:{}}},initializationOptions:launch.initializationOptions},120000);server.notify('initialized',{});
  backend.notify('lithe/host/languageServer/didChangeState',{context:reference,serverID:'java',generation:1,state:'running'});
- const uri=pathToFileURL(join(root,relative)).href;
- server.notify('textDocument/didOpen',{textDocument:{uri,languageId:'java',version:1,text:source}});
- const deadline=performance.now()+90000;let actions=[];
- while(performance.now()<deadline){actions=(await invoke('java.collectActions',snapshot)).actions;if(actions.some(a=>a.title.includes('selected')))break;await new Promise(resolve=>setTimeout(resolve,200));}
- const main=actions.find(a=>a.icon==='run'),selected=actions.find(a=>a.title.includes('selected'));
- assert.ok(main,JSON.stringify(actions));assert.ok(selected,JSON.stringify(actions));
+ async function openAndCollect(path,text,match){
+  snapshot={document:{documentID:path,version:1,path},text};
+  const uri=pathToFileURL(join(root,path)).href;
+  server.notify('textDocument/didOpen',{textDocument:{uri,languageId:'java',version:1,text}});
+  const deadline=performance.now()+90000;let actions=[];
+  while(performance.now()<deadline){
+   actions=(await invoke('java.collectActions',snapshot)).actions;
+   if(actions.some(match))break;
+   await new Promise(resolve=>setTimeout(resolve,200));
+  }
+  return {uri,actions,action:actions.find(match)};
+ }
+ const {uri:mainUri,actions:mainActions,action:main}=await openAndCollect(mainPath,mainSource,a=>a.icon==='run');
+ assert.ok(main,JSON.stringify(mainActions));
  await check('current file runs the main class found by JDT',async()=>{events.length=0;await click(main);assert.deepEqual(events,['save','start']);assert.match(execute(launches.at(-1)),/MAIN_OK/);});
+ server.notify('textDocument/didClose',{textDocument:{uri:mainUri}});
+ const {uri,actions,action:selected}=await openAndCollect(relative,source,a=>a.title.includes('selected'));
+ assert.ok(selected,JSON.stringify(actions));
  await check('single JUnit method excludes a failing sibling',async()=>{await click(selected);const output=execute(launches.at(-1));assert.match(output,/SELECTED_OK/);assert.doesNotMatch(output,/SIBLING_MUST_NOT_RUN/);});
  await check('stale version never saves or starts',async()=>{events.length=0;await assert.rejects(click(selected,0));assert.deepEqual(events,[]);});
  await check('save failure blocks execution',async()=>{events.length=0;saveFailure=true;try{await assert.rejects(click(selected));assert.deepEqual(events,['save']);}finally{saveFailure=false;}});
@@ -80,7 +94,7 @@ try{
  await check('removed declaration never launches',async()=>{snapshot={...snapshot,document:{...snapshot.document,version:2},text:source.replace('selected()', 'renamed()')};server.notify('textDocument/didChange',{textDocument:{uri,version:2},contentChanges:[{text:snapshot.text}]});events.length=0;await assert.rejects(click(selected));assert.deepEqual(events,[]);});
  await check('unsafe paths are rejected',async()=>{for(const path of ['../RunSpec.java','C:/RunSpec.java','a\\RunSpec.java','/RunSpec.java'])await assert.rejects(invoke('java.collectActions',{document:{path},text:source}));});
  assert.deepEqual(inventory(pkg),baseline,'Installed package changed');assert.deepEqual(inventory(home),jdtBaseline,'JDT LS files changed');
- writeFileSync(join(stage,'evidence.json'),JSON.stringify({platform:process.platform,architecture:process.arch,results,fixtures:[{path:relative,text:source,actions}],commands:launches.map(p=>p.process)},null,2));
+ writeFileSync(join(stage,'evidence.json'),JSON.stringify({platform:process.platform,architecture:process.arch,results,fixtures:[{path:mainPath,text:mainSource,actions:mainActions},{path:relative,text:source,actions}],commands:launches.map(p=>p.process)},null,2));
 }catch(error){
  const log=join(runtime,'workspace-state/data/.metadata/.log');
  if(existsSync(log))writeFileSync(join(stage,'last-failure.log'),readFileSync(log));
