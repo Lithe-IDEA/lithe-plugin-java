@@ -1,5 +1,11 @@
 # 功能验证矩阵
 
+## Java 编辑器的语言服务操作
+
+| 能力 | macOS | Windows | Linux | 证据 |
+| --- | --- | --- | --- | --- |
+| 接受补全并自动导包、诊断快速修复、整理导入、生成访问器、提取方法 | arm64 verified（Viva 无头） | implemented / pending | implemented / pending | `node scripts/compiler/test-editor-actions.mjs <package> <host>`；插件 4.4.1、JDT LS 1.61.0、JDK 25、含编辑动作改动的本地 Core 和桌面。真实请求、键盘和右键操作，检查同一缓冲区的连续编辑、调用点及截图。只覆盖 Eclipse 示例工程，不代表全部 JDT 客户端命令或交互式生成向导。 |
+
 ## 调试变量（[Lithe-IDEA #3045](https://github.com/1lck/Lithe-IDEA/pull/3045)）
 
 | 能力 | macOS | Windows | Linux | 证据 |
@@ -27,6 +33,12 @@
 | 能力 | macOS | Windows | Linux | 证据 |
 | --- | --- | --- | --- | --- |
 | 后端注册 `toolchainProviders` 版本 `0` 的 `installs` 提供方，在 Windows 枚举固定盘符并扫描各盘 `Program Files` 下的 Java、Eclipse Adoptium、Microsoft、Zulu、Amazon Corretto、BellSoft 安装根；只读取 `release` 元数据，按工具定义探针规则规范化 `1.8.x` 等版本，返回有界安装清单与扫描根 watch 路径，且不执行被发现的 Java 程序 | — | implemented / pending | — | `backend/src/toolchain_provider.rs`、`backend/tests/session.rs`、`backend/tests/repository_pins.rs`、`scripts/verify-contract.py`（Core `a1a792a5a3b2284720d3209b7a9c93394c365c18`）；Windows 单元测试由 CI 覆盖，真实桌面端发现流程待 Windows 验收 |
+
+## 项目 JDK 按需下载
+
+| 能力 | macOS | Windows | Linux | 证据 |
+| --- | --- | --- | --- | --- |
+| 项目 JDK 8 / 11 / 17 / 21 / 25：Temurin、Microsoft Build of OpenJDK、Zulu 按平台安装并切换，同版本不同发行版可并存，与服务 JDK 25 隔离 | ARM64 verified（9 个真实安装）；x64 pending | x64、ARM64 pending（ARM64 仅 Microsoft 11 / 17 / 21 / 25） | x64、ARM64 pending | `backend/tests/repository_pins.rs`、`scripts/package/test-host-project-jdks.mjs`；[验证范围和输入](managed-runtimes.md#项目-jdk) |
 
 ## 自动准备语言服务环境
 

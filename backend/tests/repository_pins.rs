@@ -287,6 +287,106 @@ fn the_language_service_jdk_is_separate_from_the_project_jdk() {
 }
 
 #[test]
+fn optional_project_jdks_are_pinned_separately_from_the_service() {
+    let manifest = read_json(&format!("{PLUGIN_ID}/plugin.json"));
+    let managed = &manifest["managedRuntimes"];
+    let offers = managed["toolDownloads"].as_array().unwrap();
+    let releases = [
+        ("temurin-8", "8.0", "jdk8u514-b01"),
+        ("temurin-11", "11.0.33.1", "jdk-11.0.33.1+1"),
+        ("temurin-17", "17.0.21.1", "jdk-17.0.21.1+2"),
+        ("temurin-21", "21.0.13.1", "jdk-21.0.13.1+2"),
+        ("temurin-25", "25.0.5.1", "jdk-25.0.5.1+2"),
+        ("zulu-8", "8.0", "zulu8.98.0.201-ca-jdk8.0.514"),
+        ("microsoft-11", "11.0.33.1", "jdk-11.0.33.1+1"),
+        ("microsoft-17", "17.0.21.1", "jdk-17.0.21.1+2"),
+        ("microsoft-21", "21.0.13.1", "jdk-21.0.13.1+2"),
+        ("microsoft-25", "25.0.5.1", "jdk-25.0.5.1+2"),
+    ];
+    let java = manifest["toolDefinitions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|tool| tool["id"] == "java")
+        .unwrap();
+    let probe = regex::Regex::new(text(&java["version"], "pattern")).unwrap();
+    assert_eq!(offers.len(), releases.len());
+    let mut digests = std::collections::BTreeSet::new();
+    for (id, version, prefix) in releases {
+        let offer = offers.iter().find(|offer| offer["id"] == id).unwrap();
+        let major = version.split('.').next().unwrap();
+        let reported = if major == "8" { "1.8.0_514" } else { version };
+        let tag = prefix.replace('+', "%2B");
+        let build = match prefix.strip_prefix("jdk-") {
+            Some(release) => release.replace('+', "_"),
+            None => "8u514b01".to_owned(),
+        };
+        let output = format!("openjdk version \"{reported}\"");
+        assert_eq!(&probe.captures(&output).unwrap()[1], version);
+        assert_eq!(offer["tool"], "java");
+        assert_eq!(offer["version"], version);
+        let mut targets = std::collections::BTreeSet::new();
+        for artifact in offer["artifacts"].as_array().unwrap() {
+            let os = text(artifact, "os");
+            let arch = text(artifact, "arch");
+            assert!(targets.insert((os, arch)));
+            let windows = os == "windows";
+            let ext = if windows { "zip" } else { "tar.gz" };
+            let cpu = if arch == "arm64" { "aarch64" } else { "x64" };
+            let url = text(artifact, "url");
+            if id == "zulu-8" {
+                let platform = match os {
+                    "macos" => "macosx",
+                    "windows" => "win",
+                    _ => os,
+                };
+                let root = format!("{prefix}-{platform}_{cpu}");
+                assert_eq!(url, format!("https://cdn.azul.com/zulu/bin/{root}.{ext}"));
+                assert_eq!(artifact["stripPrefix"], root);
+            } else if id.starts_with("microsoft-") {
+                assert!(url.starts_with("https://download.visualstudio.microsoft.com/download/pr/"));
+                assert!(url.ends_with(&format!("/microsoft-jdk-{version}-{os}-{cpu}.{ext}")));
+                assert_eq!(artifact["stripPrefix"], prefix);
+            } else {
+                let platform = if os == "macos" { "mac" } else { os };
+                assert_eq!(url, format!("https://github.com/adoptium/temurin{major}-binaries/releases/download/{tag}/OpenJDK{major}U-jdk_{cpu}_{platform}_hotspot_{build}.{ext}"));
+                assert_eq!(artifact["stripPrefix"], prefix);
+            }
+            assert_eq!(artifact["archive"], ext);
+            assert_eq!(
+                artifact["home"],
+                if os == "macos" { "Contents/Home" } else { "" }
+            );
+            assert_eq!(
+                artifact["executable"],
+                if windows { "bin/java.exe" } else { "bin/java" }
+            );
+            assert_sha256(text(artifact, "sha256"), "project JDK");
+            assert!(digests.insert(text(artifact, "sha256")));
+        }
+        let mut expected = std::collections::BTreeSet::from([
+            ("linux", "arm64"),
+            ("linux", "x86_64"),
+            ("macos", "arm64"),
+            ("macos", "x86_64"),
+            ("windows", "x86_64"),
+        ]);
+        if id == "temurin-8" {
+            expected.remove(&("macos", "arm64"));
+        }
+        if id.starts_with("microsoft-") {
+            expected.insert(("windows", "arm64"));
+        }
+        assert_eq!(targets, expected, "{id}");
+    }
+    assert!(managed["dependencies"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|item| item["tool"] != "java"));
+}
+
+#[test]
 fn managed_dependencies_pin_all_six_platforms_and_bind_only_the_service_tool() {
     let manifest = read_json(&format!("{PLUGIN_ID}/plugin.json"));
     assert_eq!(manifest["requires"]["managedRuntimes"], 1);

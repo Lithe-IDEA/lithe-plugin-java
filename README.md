@@ -221,11 +221,11 @@ JDT 语义识别当前文件中的 `main`、JUnit 类和方法，提供 Run/Debu
 
 - **JDT LS**：设置 → 语言与框架 → Java →「语言服务器目录」。显式选择会检查完整 bundle 集合与当前平台配置的 SHA-256，必须匹配本插件验证的 1.61.0。目录不兼容时直接提示修正，不会忽略设置。留空时先复用缓存，再检查 `JDTLS_HOME`、`PATH`、Homebrew、Linuxbrew、mason.nvim、Scoop 和 VS Code Java 扩展中的服务器；这些位置找到的其他版本不会被当作兼容版本。
 - **运行 JDT LS 的 JDK**：工具链中的「JDK for JDT LS」（`jdtls-runtime`）。必须是当前平台的完整 JDK 25，包含可执行的 `java`、`javac`、模块镜像和 `jmods`；JRE、早期访问版本、其他大版本和不完整安装不能复用。自动准备只绑定此工具，不设置全局 `JAVA_HOME`。
-- **项目 JDK**：原有「JDK」（`java`）继续独立选择，项目仍可使用 Java 8、11、17、21 等受项目构建支持的版本。选择语言服务 JDK 25 不会修改项目的 source/target/release、Maven/Gradle 设置或运行 JDK。未选择项目 JDK 时，JDT 自身的默认行为仍可能使用服务 JDK；旧项目应明确选择项目运行环境。
+- **项目 JDK**：工具链中的「JDK」（`java`）可[按需下载 8、11、17、21、25](docs/managed-runtimes.md#项目-jdk)，按平台提供 Eclipse Temurin、Microsoft Build of OpenJDK 和 Azul Zulu。即使版本相同，也可按发行商分别安装；选中并应用才会切换。项目 JDK 25 与语言服务 JDK 25 独立。选择语言服务 JDK 不会修改项目的 source/target/release、Maven/Gradle 设置或运行 JDK。未选择项目 JDK 时，JDT 自身的默认行为仍可能使用服务 JDK；旧项目应明确选择项目运行环境。
 
 首次准备需要访问清单中的官方下载源；环境齐全后不再为启动语言服务联网。Maven/Gradle 项目依赖的下载仍由各自工具和设置控制。自动配齐环境解决启动依赖缺失、路径与版本混装等问题；它不能自动修复错误的项目模型、私有仓库认证、项目依赖或上游 JDT 兼容性缺陷。
 
-六个平台都有官方完整 JDK 下载声明；这不代表六个平台的插件都已实机验收。Windows ARM64 原生插件包仍以宿主和后端发布支持为前提，见[验证矩阵](docs/feature-matrix.md)。
+六个平台都有运行 JDT LS 的完整 JDK 下载声明；这不代表六个平台的插件都已实机验收。Windows ARM64 原生插件包仍以宿主和后端发布支持为前提，见[验证矩阵](docs/feature-matrix.md)。
 
 ## 调试变量：Set Value
 

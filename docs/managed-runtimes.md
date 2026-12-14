@@ -2,15 +2,33 @@
 
 本次实现把 Java 支持的启动依赖作为两项独立运行环境管理：完整 JDK 25 负责运行服务，JDT LS 1.61.0 负责语言能力。安装先检查本机和已准备的缓存，只下载缺失部分；插件更新继续复用相同 pin 的运行环境。项目的 `java` 工具保持独立。
 
+## 项目 JDK
+
+在“构建、执行、部署 → 工具链”中找到项目「JDK」（`java`）。可选发行版如下，均为完整 JDK。下载行显示发行版 ID 和工具探针版本，安装后同一版本的不同发行版仍可按来源标签区分。
+
+| 发行商及下载 ID | 固定版本 | 平台 |
+| --- | --- | --- |
+| Eclipse Temurin（`temurin-*`） | [8u514-b01](https://github.com/adoptium/temurin8-binaries/releases/tag/jdk8u514-b01)、[11.0.33.1+1](https://github.com/adoptium/temurin11-binaries/releases/tag/jdk-11.0.33.1%2B1)、[17.0.21.1+2](https://github.com/adoptium/temurin17-binaries/releases/tag/jdk-17.0.21.1%2B2)、[21.0.13.1+2](https://github.com/adoptium/temurin21-binaries/releases/tag/jdk-21.0.13.1%2B2)、[25.0.5.1+2](https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25.0.5.1%2B2) | Linux x64 / ARM64、macOS x64 / ARM64、Windows x64；8 无 macOS ARM64 |
+| [Microsoft Build of OpenJDK](https://learn.microsoft.com/en-us/java/openjdk/download)（`microsoft-*`） | 11.0.33.1、17.0.21.1、21.0.13.1、25.0.5.1（下载页发行号均为 `-1`） | Linux、macOS、Windows 各 x64 / ARM64 |
+| [Azul Zulu CA](https://api.azul.com/metadata/v1/zulu/packages/?java_version=8.0.514&java_package_type=jdk&javafx_bundled=false&release_status=ga&availability_types=CA)（`zulu-8`） | 8.98.0.201，OpenJDK 8u514-b01 | Linux x64 / ARM64、macOS x64 / [ARM64](https://api.azul.com/metadata/v1/zulu/packages/c0f6e361-0067-49ca-b737-6b682a477f4a)、Windows x64 |
+
+`plugin.json` 的 `managedRuntimes.toolDownloads` 固定 10 项、53 个平台归档的 URL、SHA-256 和解包布局。Temurin 的摘要来自发布页的 `.sha256.txt`，Microsoft 的来自官方表中各归档对应的 `.sha256sum.txt`（清单直接固定重定向后的微软 CDN 地址），Zulu 的来自每个包 UUID 对应的 Azul 元数据 `sha256_hash`。OpenJDK 采用 GPLv2 + Classpath Exception，保留各归档的许可和 notices。
+
+8 的 `java -version` 按 `1.8.0_514` 格式解析；项目探针去掉 `1.` 和 `_514`，因此清单使用 `8.0`。其他版本不含构建号。去掉归档顶层目录后，macOS 选择 `Contents/Home`，Linux 和 Windows 选择根目录，均须含 `bin/javac`（Windows 为 `bin/javac.exe`），不能选 8 内嵌的 `jre`。
+
+确认来源及 SHA-256 后由宿主单独安装。安装不会切换当前 JDK。选中目标安装并在项目或全局作用域应用，才会保存选择。同版发行包有独立的确认标识、缓存和安装目录，选择按 home 保存。项目 25 与下方 `jdtls-runtime` 的服务 25 独立固定；可选归档不参与服务启动依赖解析，插件运行时不联网。
+
+联调：将本机平台全部项目归档以各自 SHA-256 命名存入本仓库的 `.artifacts`，运行 `LITHE_CORE_RUST_DIR=/path/to/paired-core node scripts/package/test-host-project-jdks.mjs /path/to/paired-host .artifacts`。测试检查六平台计划，并在本机逐个安装、验证并存、保存并重读项目选择，最后在可用时切换两种 25，再选回 8。本轮 macOS ARM64 通过真实宿主与 Core 安装全部 9 个归档（Microsoft 与 Temurin 各四个、Zulu 一个）。每次安装只传输该归档一次且不修改已有选择；逐个保存并重读项目版本、home、可执行文件和 `JAVA_HOME`，九个安装并存时再从 Temurin 25 切到同版 Microsoft 25，最后切回 Zulu 8。仅将 HTTP 传输替换为本地归档，不覆盖宿主在线传输或桌面窗口交互。其余平台只验证清单、官方摘要、归档顶层目录与 Core 安装计划，未做本机安装。Windows ARM64 的下载声明不表示已有原生客户端。
+
 ## 固定输入与来源
 
 | 依赖 | 本次固定版本 | 来源与许可 |
 | --- | --- | --- |
-| 完整 JDK | Microsoft Build of OpenJDK 25.0.5.0.2，build +1 | [官方下载页](https://learn.microsoft.com/en-us/java/openjdk/download)、[许可说明](https://learn.microsoft.com/en-us/java/openjdk/faq)、[对应源码](https://github.com/microsoft/openjdk-jdk25u/tree/release/jdk-25.0.5.0.2_1)；GPLv2 + Classpath Exception，保留各组件 notices |
+| 完整 JDK | Temurin 25.0.5+8；Windows ARM64 使用 Microsoft Build of OpenJDK 25.0.5.0.2+1 | [Temurin 发布页](https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25.0.5%2B8)、[Microsoft 下载页](https://learn.microsoft.com/en-us/java/openjdk/download)；GPLv2 + Classpath Exception，保留各组件 notices |
 | JDT LS | 1.61.0，202609031315 | [官方归档目录](https://download.eclipse.org/jdtls/milestones/1.61.0/)、[上游项目](https://github.com/eclipse-jdtls/eclipse.jdt.ls)；EPL 2.0，保留各组件许可 |
 | 随包扩展 | Lombok、java-debug、java-test、插件自己的 project-model bundle | 继续使用 `third_party/jdtls/manifest.json` 中的固定版本和校验和 |
 
-JDK 六个平台的不可变 Microsoft 下载地址与完整 SHA-256 都写在 `plugin.json`。它们由官方版本下载链接及 `.sha256sum.txt` 核实，不使用 latest URL。六个归档的顶层目录均为 `jdk-25.0.5.0.2+1`；macOS 的 home 是其下 `Contents/Home`，Linux / Windows 是顶层本身。Windows 使用 ZIP 和 `bin/java.exe`；另外两个系统使用 tar.gz 和 `bin/java`。
+服务 JDK 六个平台的固定 URL、SHA-256 和解包布局见 `plugin.json`。macOS 的 home 为 `Contents/Home`，Linux / Windows 是去除顶层目录后的归档根。Windows 使用 ZIP 和 `bin/java.exe`，其他系统使用 tar.gz 和 `bin/java`。
 
 JDT LS 归档 SHA-256 为 `338e7e73d61836651ba2453919a0d34fa763eb4e7c03342092309bffb8934c64`。它同时是构建扩展、运行环境安装和文件指纹的唯一版本输入。1.61.0 核心 bundle 的上游最低运行要求是 Java 21；本插件选择 Java 25 作为完整配套环境，不把最低要求误写成 25，也不因此把项目 Java 版本提高。
 
@@ -60,7 +78,7 @@ JDT LS、JDK 和已安装插件在运行期只读。Equinox 配置副本、工�
 
 ## 权限、诊断和版本门槛
 
-清单增加 `requires.managedRuntimes: 0` 和 `runtimes.install`，由支持此能力的配套 Lithe / Core 执行。后端继续使用已有固定 Rust SDK，因为该 hook 采用现有函数 JSON 协议。独立的 `contract.lock.json` 固定支持该能力的 Core `7f1fc4becd0b4b415aa463abd0ea5e2810b3e964` 及 manifest/native-ui/l10n schema 摘要；已有 CI / Release 调用的 `verify-sdk-lock.sh --download` 会在隔离 Python 环境中用固定 jsonschema 4.26.0 验证，不依赖本地 Core 检出。旧宿主不具备新声明的实现，不能把新包当作已兼容发布。
+清单使用 `requires.managedRuntimes: 1` 和 `runtimes.install`。已有 Rust SDK 的函数协议不变。`contract.lock.json` 已固定到支持 `toolDownloads` 的 Core `46172a6d97d32667fd12c5de1e722d14e132093d`（[Core #350](https://github.com/Lithe-IDEA/Lithe-core-rust/pull/350)）。配套宿主也须使用支持该扩展的 Core。运行 `python3 scripts/verify-contract.py --download` 可校验契约。
 
 正常缺失和成功读取不记录 ERROR / INFO。SDK 为失败记录稳定类别 `runtime.invalid_params`、`runtime.server_incompatible`、`runtime.jdk_invalid`、`runtime.not_prepared`、`runtime.profile_invalid`，不输出路径或工具输出；取消保持取消语义。宿主提供 `language` 时，`zh` 前缀采用中文，其他语言回退英文。
 
