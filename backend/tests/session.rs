@@ -343,42 +343,47 @@ fn java_settings_checks_a_selected_folder_only_after_the_button_click() {
         "settings":{"effective":{"languageServerHome":"invalid-relative-path"}}
     });
     let opened = host.invoke(1, "settings.view", event.clone());
-    let nodes = opened["result"]["view"]
-        .as_array()
-        .expect("language settings view");
-    assert_eq!(nodes[0]["type"], "canvas");
-    assert_eq!(nodes[1]["action"], "libraries");
-    let section = &nodes[2];
-    assert_eq!(section["title"], "语言服务器");
-    let controls = section["children"].as_array().unwrap();
-    assert_eq!(controls[1]["setting"], "heapMaxMB");
-    assert_eq!(controls[2]["setting"], "languageServerHome");
-    assert_eq!(controls[3]["setting"], "logLevel");
-    let row = &controls[0]["children"];
-    assert_eq!(row[0]["type"], "textField");
-    assert_eq!(row[0]["label"], "Java 环境");
-    assert_eq!(row[0]["enabled"], false);
-    assert!(row[0]["value"]
-        .as_str()
-        .unwrap()
-        .contains("JDK for JDT LS · Java Support"));
-    assert!(row[0]["info"].as_str().is_some_and(|s| !s.is_empty()));
-    assert_eq!(row[1]["id"], "check-jdtls");
-    assert_eq!(row[1]["text"], "检查");
-    assert_eq!(row.as_array().unwrap().len(), 2);
     event["event"] = json!("click");
     event["node"] = json!("check-jdtls");
-    let checked = host.invoke(2, "settings.view", event);
-    let checked_rows = checked["result"]["view"][2]["children"].as_array().unwrap();
-    assert!(checked_rows.iter().all(|node| node["type"] != "tool"));
-    assert!(checked["result"]["view"][2]["children"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|n| n["text"]
-            .as_str()
-            .is_some_and(|s| s.contains("invalid-relative-path") && s.contains("绝对路径"))));
+    let checked = host.invoke(2, "settings.view", event.clone());
+    event["language"] = json!("en");
+    event["settings"]["draft"] =
+        json!({"languageServerHome": format!("{}/jdtls", "long/".repeat(80))});
+    let long = host.invoke(3, "settings.view", event);
     assert_eq!(host.close(), 1);
+    for response in [&opened, &checked] {
+        let nodes = response["result"]["view"].as_array().unwrap();
+        assert_eq!(nodes[0]["type"], "canvas");
+        assert_eq!(nodes[1]["action"], "libraries");
+        let tools = &nodes[2]["children"];
+        assert_eq!(tools[0]["type"], "tool");
+        assert_eq!(tools[0]["tool"], "java");
+        assert_eq!(tools[0]["choose"], true);
+        assert_eq!(tools[1]["type"], "tool");
+        assert_eq!(tools[1]["tool"], "jdtls-runtime");
+        assert_eq!(tools[1]["choose"], true);
+        assert!(nodes[2]["info"].as_str().unwrap().contains("JDK 25"));
+        let server = &nodes[3];
+        assert_eq!(server["title"], "语言服务器");
+        let rows = server["children"].as_array().unwrap();
+        assert!(rows[0]["text"].as_str().unwrap().contains("托管下载"));
+        assert_eq!(rows[1]["id"], "check-jdtls");
+        assert_eq!(rows[1]["text"], "检查");
+        let settings: Vec<_> = rows.iter().filter_map(|n| n["setting"].as_str()).collect();
+        assert_eq!(settings, ["heapMaxMB", "languageServerHome", "logLevel"]);
+        assert!(!nodes
+            .iter()
+            .any(|node| node.to_string().contains("textField")));
+    }
+    let server_rows = |response: &Value| response["result"]["view"][3]["children"].to_string();
+    assert!(!server_rows(&opened).contains("绝对路径"));
+    assert!(server_rows(&checked).contains("invalid-relative-path"));
+    assert!(server_rows(&checked).contains("绝对路径"));
+    let english = long["result"]["view"].to_string();
+    assert!(!english.contains("Download a project JDK"));
+    assert!(server_rows(&long).contains("absolute server folder"));
+    assert!(server_rows(&long).contains("jdtls"));
+    assert!(!server_rows(&long).contains(&"long/".repeat(12)));
 }
 
 #[test]

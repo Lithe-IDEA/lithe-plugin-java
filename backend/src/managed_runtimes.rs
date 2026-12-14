@@ -430,7 +430,7 @@ pub fn check_local_servers(
         };
         lines.push(format!(
             "{origin} · {} · {}",
-            home.display(),
+            crate::settings_view::tail(&home.to_string_lossy(), 48),
             if zh { cn } else { en }
         ));
     }
