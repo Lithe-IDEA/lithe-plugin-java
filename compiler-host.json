@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/1lck/Lithe-IDEA",
-  "revision": "b62a0817d321fe4a76dfabd3d54990a65324d3c5",
-  "coreRevision": "a1a792a5a3b2284720d3209b7a9c93394c365c18",
+  "revision": "7c83e52e7b3575c7c6eb189605e04d6372f0cb4b",
+  "coreRevision": "ac2f5855739fe5e8521041d2a74d72ae96819495",
   "package": "io.github.lithe-idea.java-support"
 }
