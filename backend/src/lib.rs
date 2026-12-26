@@ -219,13 +219,21 @@ pub fn backend() -> Result<Backend, SdkError> {
                 .degraded(NOTIFICATION_OPERATION, code, Some(count));
         })
     };
-    backend.on_initialize({
+    // Each registration can issue host requests as soon as the SDK is ready.
+    // A slow run binding must not delay navigation, or vice versa.
+    backend.on_ready({
         let run_session = Arc::clone(&run_session);
+        let report = Arc::clone(&report);
+        move || {
+            run_session.sync_contexts_reporting(&*report);
+            Ok(())
+        }
+    });
+    backend.on_ready({
         let nav_session = Arc::clone(&nav_session);
         let report = Arc::clone(&report);
-        move |_initialize| {
-            run_session.sync_after_initialize(Arc::clone(&report));
-            nav_session.sync_after_initialize(Arc::clone(&report));
+        move || {
+            nav_session.sync_contexts_reporting(&*report);
             Ok(())
         }
     });

@@ -618,3 +618,60 @@ fn navigation_collect_and_invoke_round_trip_with_quiet_collect_logging() {
     let _ = seen_methods;
     assert_eq!(host.close(), 1);
 }
+
+#[test]
+fn ready_queries_each_context_list_once_and_reports_failures_without_retrying() {
+    let mut host = Host::start();
+    host.request(
+        0,
+        "initialize",
+        json!({"capabilities": {"experimental": {
+            "litheFunctions": {"versions": [0]}, "litheLogging": {"versions": [0]}
+        }}}),
+    );
+    let answer = host.frames.recv_timeout(WAIT).expect("initialize answer");
+    assert_eq!(answer["id"], 0, "{answer}");
+    assert!(answer.get("result").is_some(), "{answer}");
+
+    // No initialized or context-change notification. A real list failure must
+    // be visible without another attempt to infer session readiness.
+    let mut queries = 0;
+    let mut codes = Vec::new();
+    for _ in 0..4 {
+        let frame = host.frames.recv_timeout(WAIT).expect("ready frame");
+        match frame["method"].as_str() {
+            Some("lithe/host/workspace/listContexts") => {
+                queries += 1;
+                assert!(queries <= 2, "unexpected retry: {frame}");
+                let body = json!({
+                    "jsonrpc": "2.0", "id": frame["id"],
+                    "error": {"code": -32603, "message": "listing unavailable"}
+                })
+                .to_string();
+                write!(
+                    host.input.as_mut().unwrap(),
+                    "Content-Length: {}\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+            }
+            Some("lithe/log") => {
+                let fact = &frame["params"];
+                assert_eq!(fact["kind"], "degraded", "{frame}");
+                assert_eq!(fact["count"], 1, "{frame}");
+                codes.push(fact["code"].as_str().unwrap().to_owned());
+            }
+            _ => panic!("unexpected startup frame: {frame}"),
+        }
+    }
+    assert_eq!(queries, 2);
+    codes.sort();
+    assert_eq!(
+        codes,
+        ["nav.contexts_unavailable", "run.contexts_unavailable"]
+    );
+    host.request(1, "shutdown", Value::Null);
+    assert_eq!(host.answer(1)["result"], Value::Null);
+    host.notify("exit", Value::Null);
+    assert_eq!(host.close(), 0);
+}

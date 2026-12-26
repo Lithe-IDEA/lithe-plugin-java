@@ -131,11 +131,6 @@ const RESULT_CONNECTION_TIMEOUT: Duration = Duration::from_secs(600);
 /// How often the result listener checks the stop flag while waiting.
 const RESULT_POLL_INTERVAL: Duration = Duration::from_millis(100);
 
-/// How often the startup thread retries the first context sync while the
-/// session is not initialized yet, and how many times.
-const SYNC_RETRY_INTERVAL: Duration = Duration::from_millis(250);
-const SYNC_RETRY_ATTEMPTS: u32 = 40;
-
 /// Plugin error code of a call whose params do not have the documented shape.
 pub const RUN_INVALID_PARAMS: &str = "run.invalid_params";
 
@@ -415,13 +410,15 @@ impl RunSession {
     /// the failed listing itself, before any binding was touched.
     pub fn sync_contexts(&self) -> Result<u64, SdkError> {
         let host = self.handle.host();
+        // Serialize the read with the binding updates: a ready callback can
+        // overlap a later workspace or language-server notification.
+        let mut registrations = lock(&self.registrations);
         let listed = host.request(LIST_CONTEXTS_METHOD, json!({}))?;
         let contexts = listed
             .get("contexts")
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
-        let mut registrations = lock(&self.registrations);
         let mut seen = HashSet::new();
         let mut failures = 0;
         for context in &contexts {
@@ -586,35 +583,6 @@ impl RunSession {
                 false
             }
         }
-    }
-
-    /// Syncs the contexts once the session is initialized.
-    ///
-    /// The `initialize` hook runs before the answer, and the host refuses
-    /// requests until the answer is out, so the first sync runs on its own
-    /// thread and retries while the session is not ready. The host also
-    /// notifies `didChangeContexts` later; both paths end in the same sync.
-    pub fn sync_after_initialize(self: &Arc<Self>, report: Report) {
-        let session = Arc::clone(self);
-        thread::Builder::new()
-            .name("java-run-sync".into())
-            .spawn(move || {
-                for attempt in 0..SYNC_RETRY_ATTEMPTS {
-                    thread::sleep(SYNC_RETRY_INTERVAL);
-                    match session.sync_contexts() {
-                        Ok(0) => return,
-                        Ok(failures) => {
-                            report(RUN_ACTIONS_REGISTRATION_FAILED, failures);
-                            return;
-                        }
-                        Err(_) if attempt + 1 < SYNC_RETRY_ATTEMPTS => continue,
-                        Err(_) => report(RUN_CONTEXTS_UNAVAILABLE, 1),
-                    }
-                }
-            })
-            // A thread that cannot start leaves the bindings to the next
-            // `didChangeContexts`; there is nothing else to do about it.
-            .ok();
     }
 
     /// Refreshes open-document actions after readiness or a JDT project-model
