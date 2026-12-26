@@ -1,5 +1,13 @@
 # 功能验证矩阵
 
+## 启动时同步运行与导航操作（[Lithe #2484](https://github.com/1lck/Lithe-IDEA/issues/2484)）
+
+| 能力 | macOS | Windows | Linux | 证据 |
+| --- | --- | --- | --- | --- |
+| SDK 写出初始化应答后，运行、导航分别查询一次工作区。列表失败各记一次降级，后续工作区和语言服务器通知继续触发同步 | arm64 后端会话测试通过 | 待验证 | 待验证 | `backend/src/lib.rs`、`backend/src/run.rs`、`backend/src/navigation.rs`、`backend/tests/session.rs` |
+
+运行和导航各自串行读取工作区并更新注册。测试宿主不发就绪通知，直接拒绝首次查询，核对 `run.contexts_unavailable` 和 `nav.contexts_unavailable`。该测试覆盖 SDK 会话，不涉及真实 JDT 工程。
+
 ## Java 编辑器的语言服务操作
 
 | 能力 | macOS | Windows | Linux | 证据 |

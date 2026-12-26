@@ -5,7 +5,7 @@
 //! still be confirmed semantically by JDT LS (`textDocument/implementation`,
 //! `java/findLinks`, `textDocument/definition`) before a gutter icon is shown.
 
-use crate::run::{file_uri, Report};
+use crate::run::file_uri;
 use crate::settings_session::{SettingsSession, REQUEST_METHOD, SERVER_ID};
 use lithe_java_domain::lsp::languages::java_navigation_syntax::{
     navigation_candidates, JavaNavigationCandidate, JavaNavigationCandidateKind,
@@ -21,7 +21,6 @@ use serde_json::json;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::thread;
 use std::time::{Duration, Instant};
 
 /// Registration ID of the Java navigation gutter actions binding per workspace.
@@ -38,8 +37,6 @@ const GET_CAPABILITIES_METHOD: &str = "lithe/host/getCapabilities";
 const LANGUAGE_STATUS_METHOD: &str = "language/status";
 const SERVICE_READY_TYPE: &str = "ServiceReady";
 
-const SYNC_RETRY_INTERVAL: Duration = Duration::from_millis(250);
-const SYNC_RETRY_ATTEMPTS: u32 = 40;
 const COLLECT_BUDGET: Duration = Duration::from_millis(4_500);
 const COLLECT_LSP_TIMEOUT_MS: u64 = 1_500;
 const INVOKE_LSP_TIMEOUT_MS: u64 = 5_000;
@@ -158,13 +155,15 @@ impl NavigationSession {
     /// Brings active workspace context bindings in line with running JDT LS instances.
     pub fn sync_contexts(&self) -> Result<u64, SdkError> {
         let host = self.handle.host();
+        // Serialize the read with the binding updates: a ready callback can
+        // overlap a later workspace or language-server notification.
+        let mut registrations = lock(&self.registrations);
         let listed = host.request(LIST_CONTEXTS_METHOD, json!({}))?;
         let contexts = listed
             .get("contexts")
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
-        let mut registrations = lock(&self.registrations);
         let mut seen = HashSet::new();
         let mut failures = 0;
         for context in &contexts {
@@ -226,28 +225,6 @@ impl NavigationSession {
                 false
             }
         }
-    }
-
-    /// Performs initial binding sync once initialize completes.
-    pub fn sync_after_initialize(self: &Arc<Self>, report: Report) {
-        let session = Arc::clone(self);
-        thread::Builder::new()
-            .name("java-nav-sync".into())
-            .spawn(move || {
-                for attempt in 0..SYNC_RETRY_ATTEMPTS {
-                    thread::sleep(SYNC_RETRY_INTERVAL);
-                    match session.sync_contexts() {
-                        Ok(0) => return,
-                        Ok(failures) => {
-                            report(NAV_ACTIONS_REGISTRATION_FAILED, failures);
-                            return;
-                        }
-                        Err(_) if attempt + 1 < SYNC_RETRY_ATTEMPTS => continue,
-                        Err(_) => report(NAV_CONTEXTS_UNAVAILABLE, 1),
-                    }
-                }
-            })
-            .ok();
     }
 
     /// Refreshes bindings when JDT LS finishes ServiceReady or imports modules.
