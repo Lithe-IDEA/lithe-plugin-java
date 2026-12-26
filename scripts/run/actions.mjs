@@ -41,7 +41,37 @@ const platform={os:{win32:'windows',darwin:'macos'}[process.platform]??process.p
 function invoke(functionID,params){return backend.request('lithe/function/invoke',{functionID,context:reference,operationID:`run-${++operation}`,params},150000);}
 function click(action,version=snapshot.document.version){return invoke('java.runAction',{documentID:snapshot.document.documentID,expectedVersion:version,actionID:action.id,data:action.invoke.params});}
 async function check(name,body){const start=performance.now();await body();results.push({name,milliseconds:Math.round(performance.now()-start)});console.log(`PASS ${name}`);}
-function execute(plan){assert.deepEqual(plan.process.executable,{kind:'tool',tool:'java'});assert.equal(plan.temporaryFiles,undefined,'Fixture should not need a classpath JAR');const run=spawnSync(java,plan.process.arguments,{cwd:join(root,plan.process.workingDirectory),encoding:'utf8',timeout:60000,maxBuffer:4*1024*1024,windowsHide:true});backend.notify('lithe/host/run/didExit',{runID:`run-${launches.length}`,exitCode:run.status});assert.ifError(run.error);assert.equal(run.status,0,run.stdout+run.stderr);return run.stdout+run.stderr;}
+function execute(plan) {
+  assert.deepEqual(plan.process.executable, {kind: 'tool', tool: 'java'});
+  const args = [...plan.process.arguments];
+  const files = plan.temporaryFiles ?? [];
+  // This fixture intentionally uses a Unicode project path. Model the host's
+  // run/start file lifecycle, keeping the scratch JAR outside the project.
+  const scratch = mkdtempSync(join(stage, 'launch-'));
+  try {
+    if (process.platform === 'win32') {
+      assert.deepEqual(files.map(file => file.name), ['classpath.jar']);
+      const jar = join(scratch, 'classpath.jar');
+      const index = args.indexOf('${temporaryFile:classpath.jar}');
+      assert.ok(index > 0, 'host-owned class path argument');
+      assert.ok(['-cp', '-classpath', '--class-path'].includes(args[index - 1]));
+      writeFileSync(jar, Buffer.from(files[0].base64, 'base64'), {flag: 'wx'});
+      args[index] = jar;
+    } else {
+      assert.deepEqual(files, []);
+    }
+    const run = spawnSync(java, args, {
+      cwd: join(root, plan.process.workingDirectory), encoding: 'utf8',
+      timeout: 60000, maxBuffer: 4 * 1024 * 1024, windowsHide: true,
+    });
+    backend.notify('lithe/host/run/didExit', {runID: `run-${launches.length}`, exitCode: run.status});
+    assert.ifError(run.error);
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+    return run.stdout + run.stderr;
+  } finally {
+    rmSync(scratch, {recursive: true, force: true});
+  }
+}
 try{
  backend=new Client(join(pkg,manifest.backend.launch.path),[],{windowsHide:true,hostRequests:{
   'lithe/host/getCapabilities':()=>({services:{editor:{methods:['lithe/host/editor/registerActions']},run:{methods:['lithe/host/run/start']}}}),

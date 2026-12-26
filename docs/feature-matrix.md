@@ -8,6 +8,14 @@
 
 运行和导航各自串行读取工作区并更新注册。测试宿主不发就绪通知，直接拒绝首次查询，核对 `run.contexts_unavailable` 和 `nav.contexts_unavailable`。该测试覆盖 SDK 会话，不涉及真实 JDT 工程。
 
+## Windows 启动类路径
+
+| 能力 | macOS | Windows | Linux | 证据 |
+| --- | --- | --- | --- | --- |
+| 主类和单测启动时，过长或含非 ASCII 字符的 Windows 类路径通过宿主临时清单 JAR 传递，保留模块路径与程序参数 | arm64 领域测试通过，原生直接启动 | 待 CI 验证 | 直接启动 | `crates/java-domain/src/execution/classpath_jar.rs`、`backend/src/run.rs`、`scripts/run/actions.mjs` |
+
+原生截图测试固定到桌面 `7c83e52e7`，其 Core `ac2f5855` 与插件清单的契约一致。语言页用于检查预览，未指定页面的项目结构操作从插件设置打开。macOS arm64 用中英文、明暗主题及 4 种项目结构验证，产物在 `.artifacts/compiler/visual/`，不入库。
+
 ## Java 编辑器的语言服务操作
 
 | 能力 | macOS | Windows | Linux | 证据 |
