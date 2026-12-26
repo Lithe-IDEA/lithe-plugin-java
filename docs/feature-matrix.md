@@ -1,5 +1,11 @@
 # 功能验证矩阵
 
+## Windows 启动类路径
+
+| 能力 | macOS | Windows | Linux | 证据 |
+| --- | --- | --- | --- | --- |
+| 主类和单测启动时，过长或含非 ASCII 字符的 Windows 类路径通过宿主临时清单 JAR 传递，保留模块路径与程序参数 | arm64 领域测试通过，原生直接启动 | 待 CI 验证 | 直接启动 | `crates/java-domain/src/execution/classpath_jar.rs`、`backend/src/run.rs`、`scripts/run/actions.mjs` |
+
 ## Java 编辑器的语言服务操作
 
 | 能力 | macOS | Windows | Linux | 证据 |

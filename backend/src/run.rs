@@ -28,7 +28,7 @@
 //!
 //! # Not yet covered
 //!
-//! - Oversized Windows classpaths use a host-owned manifest JAR. Long module
+//! - Long or non-ASCII Windows classpaths use a host-owned manifest JAR. Long module
 //!   paths and other oversized arguments still need separate planning.
 //! - The result summary is English text until plugin backends can reach the
 //!   host's i18n service (API-37).

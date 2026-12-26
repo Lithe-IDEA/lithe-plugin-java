@@ -244,7 +244,7 @@ JDT 语义识别当前文件中的 `main`、JUnit 类和方法，提供 Run/Debu
   `language/progressReport` 通道。只有动作查询发生瞬态失败才在完成边界刷新；同时处理完成与超时倒序，
   每个失败周期最多自动刷新三次，成功重置预算，工作区/服务器代际隔离旧结果，关闭后删除状态。不增加空闲轮询。
 - Windows 使用原生 `java.exe`，文件 URI 由 `url` crate 处理，包路径通过 `dunce` 去除可安全简化的 verbatim 前缀，
-  避免 Lombok 的 `-javaagent` 加载失败。过长 classpath 复用领域层的 manifest JAR 规划，适用于 Java 8 及更新版本；
+  避免 Lombok 的 `-javaagent` 加载失败。Windows 的 classpath 过长或包含非 ASCII 字符时使用临时清单 JAR，适用于 Java 8 及更新版本；
   ASCII 百分号编码覆盖中文/空格，宿主写入临时 JAR 并在运行结束删除。长 module-path 尚未覆盖。
 - 已安装插件包、JDT LS 和完整 JDK 安装始终只读。JDT 配置副本（从安装里的 `config_<平台>/config.ini` 复制）、索引、日志、锁和临时文件
   写到宿主提供的用户状态/缓存/临时目录；插件包、JDT LS 安装、app bundle 和 Windows 安装目录不作为可写目标。
