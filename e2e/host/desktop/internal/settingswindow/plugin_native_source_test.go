@@ -194,8 +194,9 @@ func TestPluginNativeSourceVisual(t *testing.T) {
 	var metadata struct {
 		ID, DisplayName, Version string
 		SettingActions           []struct {
-			ID   string
-			Page struct{ CompilerID, LanguageID string }
+			ID           string
+			Page         struct{ CompilerID string }
+			SourceEditor struct{ LanguageID string }
 		}
 	}
 	if err = json.Unmarshal(manifest, &metadata); err != nil {
@@ -214,7 +215,7 @@ func TestPluginNativeSourceVisual(t *testing.T) {
 		case "compiler":
 			compilerID = action.Page.CompilerID
 		case "libraries":
-			languageID = action.Page.LanguageID
+			languageID = action.SourceEditor.LanguageID
 		}
 	}
 	if compilerID == "" || languageID == "" {
@@ -271,7 +272,9 @@ func TestPluginNativeSourceVisual(t *testing.T) {
 							t.Logf("SettingsPages(%s) error: %v", lang.Code(), pagesErr)
 						}
 						return pages, pagesErr
-					}, Marketplace: fetch, MarketplaceInstalled: fetch, PluginState: func(string) PluginState {
+					}, Marketplace: fetch, MarketplaceInstalled: fetch, InstalledPlugins: func() []PluginFacts {
+						return []PluginFacts{{ID: metadata.ID, Name: metadata.DisplayName, Version: metadata.Version, Settings: len(metadata.SettingActions)}}
+					}, PluginState: func(string) PluginState {
 						return PluginState{Installed: true, Enabled: true, Version: metadata.Version}
 					}}), Values{Theme: theme, Language: language.Code()})
 					config := w.config()
@@ -292,7 +295,7 @@ func TestPluginNativeSourceVisual(t *testing.T) {
 						}
 					}
 					if title == "" {
-						t.Fatalf("action %s is not on page %s", item.actionID, item.key)
+						t.Fatalf("missing settings action %s", item.actionID)
 					}
 					d.until("region preview", func() bool {
 						if w.region != nil && w.region.session.Err() != nil {
@@ -309,6 +312,16 @@ func TestPluginNativeSourceVisual(t *testing.T) {
 						if err = session.Screenshot(filepath.Join(out, prefix+language.Code()+"-"+theme+".png")); err != nil {
 							t.Fatal(err)
 						}
+					}
+					if item.actionID == "libraries" {
+						// The language page owns the preview. The unplaced
+						// project structure action lives in the plugin's settings.
+						w.selectSettingsPage(pagePlugins, "")
+						w.pluginTab = pluginTabInstalled
+						w.installed.tab = installedSettings
+						d.until("installed plugin settings", func() bool {
+							return w.pluginSettings.id == metadata.ID && w.pluginSettings.pageKey == "" && w.pluginSettings.loaded && d.text(title)
+						})
 					}
 					d.click(title)
 					d.until("native source form", func() bool { return w.pluginSettings.sources != nil })
