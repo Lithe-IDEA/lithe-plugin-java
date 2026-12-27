@@ -1,4 +1,4 @@
-//! Shortens an oversized Java 8 class path through a manifest-only JAR.
+//! Moves long or non-ASCII Windows class paths into a manifest-only JAR.
 //!
 //! JDK 9 added `java @file` argument files, so [`super::plan_launch_command`]
 //! cannot help a JDK 8 launch. The launcher has always accepted a JAR whose
@@ -20,9 +20,8 @@ use std::path::Path;
 /// the argument-file planner owns shortening.
 const FIRST_ARGFILE_JAVA_VERSION: u32 = 9;
 
-/// Launcher options that a JDK 8 `java` accepts for the class path. The long
-/// `--class-path` spelling only exists from JDK 9 on.
-const CLASSPATH_OPTIONS: &[&str] = &["-cp", "-classpath"];
+/// Java 8 accepts the first two spellings. Later launchers also use the long form.
+const CLASSPATH_OPTIONS: &[&str] = &["-cp", "-classpath", "--class-path"];
 
 /// Longest manifest line in bytes, excluding the line break. Longer headers
 /// continue on lines that start with one space (JAR File Specification).
@@ -43,7 +42,7 @@ pub enum ClasspathStyle {
 pub struct ClasspathJarRequest<'a> {
     /// Java executable path used for launcher detection.
     pub executable: &'a str,
-    /// Complete argument vector before shortening.
+    /// Complete argument vector before class-path rewriting.
     pub arguments: &'a [String],
     /// Directory the JVM starts in. Relative class-path entries resolve against
     /// it on the command line, but against the JAR inside a manifest, so Core
@@ -79,7 +78,7 @@ pub enum ClasspathJarPlan {
 /// `is_directory` receives each absolute entry and reports whether it names a
 /// directory: a manifest URL must end in `/` for the class loader to treat it as
 /// a directory rather than an archive. Returns [`ClasspathJarPlan::Direct`] when
-/// the JDK is unknown or supports argument files, the command fits, the launch
+/// the JDK is unknown or supports argument files, a short class path is safe to pass directly, the launch
 /// uses `-jar` (which ignores `-cp`), or an entry cannot be expressed as an
 /// absolute URL without changing its meaning, such as a `lib/*` wildcard.
 pub fn plan_classpath_jar_launch(
@@ -95,7 +94,7 @@ pub fn plan_classpath_jar_launch(
     plan_manifest_classpath_launch(request, is_directory)
 }
 
-/// Shortens a class path using a manifest JAR on every supported Java release.
+/// Moves oversized class paths and non-ASCII Windows paths into a manifest JAR.
 /// Unlike native-encoded argument files, its ASCII file URLs preserve Unicode
 /// independently of the Windows code page. Module-path arguments stay unchanged.
 /// This entry point deliberately does not inspect `java_feature_version`.
@@ -118,12 +117,16 @@ pub fn plan_manifest_classpath_launch(
         .limit
         .unwrap_or(WINDOWS_COMMAND_LINE_LIMIT)
         .saturating_sub(COMMAND_LINE_MARGIN);
-    if command_line_length(request.executable, request.arguments) <= budget {
-        return ClasspathJarPlan::Direct;
-    }
     let Some(value_index) = effective_classpath_value_index(request.arguments) else {
         return ClasspathJarPlan::Direct;
     };
+    // The Windows Java launcher converts its command line through CP_ACP.
+    // Even a short path can lose characters before the JVM sees it.
+    let needs_encoding =
+        request.style == ClasspathStyle::Windows && !request.arguments[value_index].is_ascii();
+    if !needs_encoding && command_line_length(request.executable, request.arguments) <= budget {
+        return ClasspathJarPlan::Direct;
+    }
     let Some(urls) = classpath_urls(
         &request.arguments[value_index],
         request.working_directory,
@@ -145,7 +148,7 @@ pub fn plan_manifest_classpath_launch(
     }
 }
 
-/// Finds the class-path value the JDK 8 launcher will use.
+/// Finds the effective class-path value among Java launcher options.
 ///
 /// Launcher options end at the main class or `-jar`. When `-cp` appears more
 /// than once the last occurrence wins, so only that value is replaced. `-jar`
@@ -158,11 +161,22 @@ fn effective_classpath_value_index(arguments: &[String]) -> Option<usize> {
         if argument == "-jar" {
             return None;
         }
-        if !argument.starts_with('-') {
+        if !argument.starts_with('-')
+            || matches!(argument, "-m" | "--module")
+            || argument.starts_with("--module=")
+        {
             break;
         }
-        if CLASSPATH_OPTIONS.contains(&argument) && index + 1 < arguments.len() {
-            effective = Some(index + 1);
+        // Inline values have no separate argv slot to replace. Keep the
+        // original launch unless a later separate option supersedes this one.
+        if argument.starts_with("--class-path=") {
+            effective = None;
+        }
+        if super::launch_command::takes_separate_value(argument) {
+            arguments.get(index + 1)?;
+            if CLASSPATH_OPTIONS.contains(&argument) {
+                effective = Some(index + 1);
+            }
             index += 2;
         } else {
             index += 1;
@@ -403,6 +417,89 @@ mod tests {
 
     /// Regression for #955: a large JDK 8 project failed in `CreateProcessW`
     /// because argument files only exist from JDK 9 on.
+    #[test]
+    fn short_windows_classpath_preserves_unicode_without_changing_other_arguments() {
+        let arguments = vec![
+            "-cp".into(),
+            r"C:\项目 文件\bin;C:\lib\a.jar".into(),
+            "demo.App".into(),
+            "arg".into(),
+        ];
+        let ClasspathJarPlan::ClasspathJar {
+            arguments: rewritten,
+            manifest,
+        } = plan_manifest_classpath_launch(request(&arguments, None), |p| p.ends_with(r"\bin"))
+        else {
+            panic!("a short Windows class path can also lose characters in the launcher");
+        };
+        assert_eq!(rewritten[1], jar_path().to_string_lossy());
+        assert_eq!(rewritten[2..], arguments[2..]);
+        assert!(manifest.is_ascii());
+        assert_eq!(
+            class_path_urls(&manifest),
+            [
+                "file:/C:/%E9%A1%B9%E7%9B%AE%20%E6%96%87%E4%BB%B6/bin/",
+                "file:/C:/lib/a.jar",
+            ]
+        );
+    }
+
+    #[test]
+    fn windows_classpath_after_a_module_path_is_still_a_launcher_argument() {
+        let args = vec![
+            "--module-path".into(),
+            r"C:\mods".into(),
+            "--add-modules".into(),
+            "ALL-MODULE-PATH".into(),
+            "--class-path".into(),
+            r"C:\中文\bin".into(),
+            "demo.App".into(),
+            "-cp".into(),
+            "program data".into(),
+        ];
+        let ClasspathJarPlan::ClasspathJar { arguments, .. } =
+            plan_manifest_classpath_launch(request(&args, None), |_| true)
+        else {
+            panic!("the module path must not hide the class path");
+        };
+        assert_eq!(arguments[5], jar_path().to_string_lossy());
+        assert_eq!(arguments[..5], args[..5]);
+        assert_eq!(arguments[6..], args[6..]);
+    }
+
+    #[test]
+    fn unicode_outside_the_effective_windows_classpath_keeps_the_direct_launch() {
+        let args = vec![
+            "-cp".into(),
+            r"C:\中文\bin".into(),
+            "--class-path".into(),
+            r"C:\my project\bin".into(),
+            "demo.App".into(),
+            "中文".into(),
+        ];
+        assert_eq!(
+            plan_manifest_classpath_launch(request(&args, None), no_directories),
+            ClasspathJarPlan::Direct
+        );
+        let inline = vec![
+            "-cp".into(),
+            r"C:\中文\bin".into(),
+            "--class-path=classes".into(),
+            "demo.App".into(),
+        ];
+        assert_eq!(
+            plan_manifest_classpath_launch(request(&inline, None), no_directories),
+            ClasspathJarPlan::Direct
+        );
+        let unix = vec!["-cp".into(), "/work/中文/bin".into(), "demo.App".into()];
+        let mut posix = request(&unix, None);
+        posix.style = ClasspathStyle::Posix;
+        assert_eq!(
+            plan_manifest_classpath_launch(posix, no_directories),
+            ClasspathJarPlan::Direct
+        );
+    }
+
     #[test]
     fn an_oversized_jdk8_classpath_moves_into_a_manifest_jar() {
         let arguments = vec![

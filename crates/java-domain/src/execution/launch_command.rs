@@ -33,6 +33,25 @@ pub(super) const COMMAND_LINE_MARGIN: usize = 2_048;
 /// argument file leaves the JVM options and program arguments untouched.
 const PATH_LIST_OPTIONS: &[&str] = &["-cp", "-classpath", "--class-path", "-p", "--module-path"];
 
+/// Launcher options whose next argument is a value, not the application target.
+pub(super) fn takes_separate_value(argument: &str) -> bool {
+    PATH_LIST_OPTIONS.contains(&argument)
+        || matches!(
+            argument,
+            "--add-modules"
+                | "--limit-modules"
+                | "--add-reads"
+                | "--add-exports"
+                | "--add-opens"
+                | "--patch-module"
+                | "--upgrade-module-path"
+                | "--enable-native-access"
+                | "--source"
+                | "--describe-module"
+                | "-d"
+        )
+}
+
 /// How a host should pass the assembled arguments to the operating system.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LaunchCommandPlan {
@@ -197,22 +216,7 @@ pub fn plan_launch_command(
                 argfile_lines.push(quote_argfile_value(value));
                 index += 2;
             }
-            Some(value)
-                if matches!(
-                    argument,
-                    "--add-modules"
-                        | "--limit-modules"
-                        | "--add-reads"
-                        | "--add-exports"
-                        | "--add-opens"
-                        | "--patch-module"
-                        | "--upgrade-module-path"
-                        | "--enable-native-access"
-                        | "--source"
-                        | "--describe-module"
-                        | "-d"
-                ) =>
-            {
+            Some(value) if takes_separate_value(argument) => {
                 remaining.push(argument.to_string());
                 remaining.push(value.clone());
                 index += 2;
