@@ -55,17 +55,16 @@ func startVisualBackend(t *testing.T, client *core.Client, pluginID, executableP
 		backend.wg.Wait()
 		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cleanupCancel()
-		if stopErr := client.StopPluginBackend(cleanupCtx, started.SessionID); stopErr != nil {
+		if _, stopErr := client.StopPluginBackend(cleanupCtx, started.SessionID, 3000); stopErr != nil {
 			t.Errorf("stop visual backend: %v", stopErr)
 		}
 		for {
-			destroyErr := client.DestroyPluginBackend(cleanupCtx, started.SessionID)
-			if destroyErr == nil {
+			receipt, destroyErr := client.DestroyPluginBackend(cleanupCtx, started.SessionID)
+			if destroyErr != nil {
+				t.Errorf("destroy visual backend: %v", destroyErr)
 				return
 			}
-			var coreErr *core.Error
-			if !errors.As(destroyErr, &coreErr) || coreErr.Code != core.CodeInvalidRequest || coreErr.Message != "A running language-server session cannot be destroyed." {
-				t.Errorf("destroy visual backend: %v", destroyErr)
+			if receipt.Destroyed {
 				return
 			}
 			if _, waitErr := client.WaitBackendEvents(cleanupCtx, started.SessionID, 250); waitErr != nil {
