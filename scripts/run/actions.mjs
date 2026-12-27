@@ -76,6 +76,16 @@ const platform={os:{win32:'windows',darwin:'macos'}[process.platform]??process.p
 function invoke(functionID,params){return backend.request('lithe/function/invoke',{functionID,context:reference,operationID:`run-${++operation}`,params},150000);}
 function click(action,version=snapshot.document.version){return invoke('java.runAction',{documentID:snapshot.document.documentID,expectedVersion:version,actionID:action.id,data:action.invoke.params});}
 async function check(name,body){const start=performance.now();await body();results.push({name,milliseconds:Math.round(performance.now()-start)});console.log(`PASS ${name}`);}
+function executeApplication(plan) {
+  // A saved launch uses the same host-owned classpath JAR as a gutter launch.
+  const keys = process.platform === 'win32' && plan.arguments.includes('${temporaryFile:classpath.jar}')
+    ? ['arguments', 'temporaryFiles'] : ['arguments'];
+  assert.deepEqual(Object.keys(plan).sort(), keys);
+  return execute({
+    process: {executable: {kind: 'tool', tool: 'java'}, arguments: plan.arguments, workingDirectory: '.'},
+    temporaryFiles: plan.temporaryFiles,
+  });
+}
 function execute(plan) {
   assert.deepEqual(plan.process.executable, {kind: 'tool', tool: 'java'});
   const args = [...plan.process.arguments];
@@ -84,7 +94,7 @@ function execute(plan) {
   // run/start file lifecycle, keeping the scratch JAR outside the project.
   const scratch = mkdtempSync(join(stage, 'launch-'));
   try {
-    if (process.platform === 'win32') {
+    if (process.platform === 'win32' && (!modular || args.includes('${temporaryFile:classpath.jar}'))) {
       assert.deepEqual(files.map(file => file.name), ['classpath.jar']);
       const jar = join(scratch, 'classpath.jar');
       const index = args.indexOf('${temporaryFile:classpath.jar}');
@@ -227,7 +237,7 @@ try{
    for(const args of [launches.at(-1).process.arguments,plan.arguments,debug.arguments]){
     assert.deepEqual(args.slice(-2),['--module',mainClass]);
    }
-   assert.match(execute({process:{executable:{kind:'tool',tool:'java'},arguments:plan.arguments,workingDirectory:'.',environment:{}}}),/MAIN_OK/);
+   assert.match(executeApplication(plan),/MAIN_OK/);
   });
  }else{
   const {uri,actions,action:selected}=await openAndCollect(relative,source,a=>a.title.includes('selected'));
@@ -239,11 +249,10 @@ try{
    assert.ok(target,JSON.stringify(targets));
    const values={...target.values,vmOptions:['-Dmode=two words','-Dfile.encoding=UTF-8']};
    const plan=await invoke('java.planApplication',{values});
-   assert.deepEqual(Object.keys(plan),['arguments']);
    assert.equal(plan.arguments.at(-1),'demo.App');
    assert.ok(plan.arguments.includes('-Dmode=two words'));
    assert.equal(plan.arguments.filter(arg=>arg.startsWith('-Dfile.encoding=')).length,1);
-   assert.match(execute({process:{executable:{kind:'tool',tool:'java'},arguments:plan.arguments,workingDirectory:'.',environment:{}}}),/MAIN_OK/);
+   assert.match(executeApplication(plan),/MAIN_OK/);
    const debug=await invoke('java.planApplication',{values,debugPort:5005});
    assert.ok(debug.arguments[0].endsWith('address=localhost:5005'));
    for(const invalid of [{values:{mainClass:'demo.Missing'}},{values:{...values,module:'other'}},{values,debugPort:0}]){
