@@ -1177,6 +1177,19 @@ fn main_process(
     let mut arguments = Vec::new();
     if !module_paths.is_empty() {
         arguments.push("--module-path".to_owned());
+        // The Windows Java launcher can replace non-ANSI characters with
+        // question marks. Resolve project outputs from the launch directory.
+        if cfg!(windows) {
+            for entry in &mut module_paths {
+                if let Ok(relative) = Path::new(entry).strip_prefix(root) {
+                    *entry = if relative.as_os_str().is_empty() {
+                        ".".to_owned()
+                    } else {
+                        relative.to_string_lossy().into_owned()
+                    };
+                }
+            }
+        }
         arguments.push(module_paths.join(PATH_SEPARATOR));
     }
     if !class_paths.is_empty() {
