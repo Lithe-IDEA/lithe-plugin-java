@@ -50,6 +50,16 @@
 | --- | --- | --- | --- | --- |
 | 后端注册 `toolchainProviders` 版本 `0` 的 `installs` 提供方，在 Windows 枚举固定盘符并扫描各盘 `Program Files` 下的 Java、Eclipse Adoptium、Microsoft、Zulu、Amazon Corretto、BellSoft 安装根；只读取 `release` 元数据，按工具定义探针规则规范化 `1.8.x` 等版本，返回有界安装清单与扫描根 watch 路径，且不执行被发现的 Java 程序 | — | implemented / pending | — | `backend/src/toolchain_provider.rs`、`backend/tests/session.rs`、`backend/tests/repository_pins.rs`、`scripts/verify-contract.py`（Core `a1a792a5a3b2284720d3209b7a9c93394c365c18`）；Windows 单元测试由 CI 覆盖，真实桌面端发现流程待 Windows 验收 |
 
+## 新建工程的项目 JDK
+
+执行 `node scripts/package/test-host-project-jdks.mjs <宿主检出> --generators-only` 可单独验证 Java、Spring Boot 和 JavaFX 的 JDK 选择，以及 JavaFX 的依赖和模块声明，无需下载 JDK 归档。
+
+| 能力 | macOS | Windows | Linux | 证据 |
+| --- | --- | --- | --- | --- |
+| Java、Spring Boot 和 JavaFX 生成计划将所选 JDK 绑定到新项目 | ARM64 宿主生成计划验证，完整验收待做 | implemented / pending | implemented / pending | `TestProjectJDKsForGenerators` 同时提供 JDK 17 和 21，核对生成计划仅绑定用户选择的安装目录 |
+| JavaFX FXML 界面、控制器和可选依赖 | ARM64、JDK 17 实测 | implemented / pending | implemented / pending | `TestProjectJDKsJavaFX` 覆盖包路径、入口、构建配置和模块声明。Maven 与 Gradle 8.14.3 的两种 DSL 实测空选、ControlsFX 和 Ikonli、单选 TilesFX、全选共 12 个构建 |
+| JPMS 主类启动 | ARM64 实测 | implemented / pending | implemented / pending | `scripts/run/actions.mjs --modular` 通过 JDT 在行号栏和保存的配置两个入口运行具名模块，核对调试参数 |
+
 ## 项目 JDK 按需下载
 
 | 能力 | macOS | Windows | Linux | 证据 |
@@ -135,6 +145,8 @@
 
 | 能力 | macOS | Windows | 证据 |
 | --- | --- | --- | --- |
+| 保存 Application、主类搜索、模块重名校验、运行 JDK、VM 选项和空编辑器运行调试 | implemented / local | implemented / pending | `backend/src/run/application.rs`、`scripts/run/actions.mjs`、`scripts/compiler/test-project-models.mjs` |
+| 主类、测试类及方法行号栏的运行和调试菜单跟随宿主启动语言，保留原始执行目标与重跑参数 | implemented / local | implemented / pending | `backend/src/lib.rs`、`backend/src/run.rs`，覆盖中文语言标签、英文和无语言回退 |
 | 当前文件入口、单函数/测试 gutter、保存与 rerun 校验、相对路径安全 | implemented / pending | implemented / pending | `backend/src/run.rs`、`scripts/run/actions.mjs`、`docs/assets/current-file-runs/` |
 
 2026-11-30，本地开发包在原生 Windows 11 Pro x64 完成真实工具 action 回归和 Viva 无头截图。宿主固定 `4191c1553486247026c767ccd52b5cd9e8f38115`，Core 固定 `d426f018065c950754140295e857bc71b870139f`。已覆盖 main/脚本、精确单测试、保存失败、陈旧文档、声明移除、rerun 和含中文空格路径；没有把组件或无头测试记作完整原生窗口验收。macOS 原生窗口及其他架构仍待 CI/实机验证。

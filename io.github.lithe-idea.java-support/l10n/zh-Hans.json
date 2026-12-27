@@ -1,5 +1,137 @@
 {
   "$schema": "https://raw.githubusercontent.com/Lithe-IDEA/Lithe-core-rust/main/shared/plugins/contract/v1/plugin-l10n.schema.json",
+  "runConfigurationTypes": {
+    "@plugin": {
+      "application": {
+        "displayName": "应用程序",
+        "fields": {
+          "runtime": {"title": "JRE", "placeholder": "项目 SDK", "description": "默认使用项目 JDK。也可为此配置选择其他已安装版本。编译仍使用项目 JDK。"},
+          "mainClass": {"title": "主类"},
+          "module": {"title": "使用模块的类路径", "placeholder": "根据主类自动选择"},
+          "vmOptions": {"title": "虚拟机选项"}
+        }
+      }
+    }
+  },
+  "projectGenerators": {
+    "java": {
+      "description": "使用本地 JDK 创建 Java 项目。",
+      "fields": {
+        "addSampleCode": {
+          "title": "添加示例代码"
+        }
+      }
+    },
+    "javafx": {
+      "description": "使用 FXML 视图和控制器创建模块化 JavaFX 桌面应用。",
+      "fields": {
+        "type": {
+          "title": "构建系统"
+        },
+        "groupId": {
+          "description": "通常使用组织域名的倒序形式，例如 com.example。"
+        },
+        "artifactId": {
+          "description": "构建生成的制品名称。"
+        },
+        "packageName": {
+          "title": "包名"
+        },
+        "jdk": {
+          "description": "此项目使用的 JDK，要求 Java 17 或更高版本。"
+        },
+        "libraries": {
+          "title": "库",
+          "options": {
+            "controlsfx": {
+              "group": "界面控件",
+              "description": "扩展控件与对话框"
+            },
+            "formsfx": {
+              "group": "界面控件",
+              "description": "构建表单并绑定数据"
+            },
+            "validatorfx": {
+              "group": "界面控件",
+              "description": "校验表单输入"
+            },
+            "ikonli": {
+              "group": "样式和图标",
+              "description": "在控件中使用图标字体"
+            },
+            "bootstrapfx": {
+              "group": "样式和图标",
+              "description": "为 JavaFX 提供 Bootstrap 样式"
+            },
+            "tilesfx": {
+              "group": "可视化",
+              "description": "仪表板和图表"
+            },
+            "fxgl": {
+              "group": "游戏",
+              "description": "JavaFX 游戏引擎"
+            }
+          }
+        }
+      }
+    },
+    "spring-boot": {
+      "description": "使用 Spring Initializr 创建 Spring Boot 项目。",
+      "fields": {
+        "serverUrl": {
+          "title": "服务器 URL",
+          "description": "用于生成项目的 Spring Initializr 服务地址，也可以使用镜像或组织内部的服务器。"
+        },
+        "language": {
+          "title": "语言"
+        },
+        "type": {
+          "title": "构建系统"
+        },
+        "groupId": {
+          "description": "通常使用组织域名的倒序形式，例如 com.example。"
+        },
+        "artifactId": {
+          "description": "构建生成的制品名称。"
+        },
+        "packageName": {
+          "title": "包名"
+        },
+        "jdk": {
+          "description": "新项目使用的 JDK，版本不能低于下面选择的 Java 版本。"
+        },
+        "packaging": {
+          "title": "打包方式"
+        },
+        "configurationFileFormat": {
+          "title": "配置文件格式"
+        },
+        "bootVersion": {
+          "description": "留空时使用服务器推荐的版本。",
+          "placeholder": "服务器默认值"
+        },
+        "dependencies": {
+          "title": "依赖项"
+        }
+      }
+    }
+  },
+  "ui": {
+    "toolWindows": {
+      "io.github.lithe-idea.java-support.libraries": {"title": "外部库"}
+    },
+    "newItems": {
+      "io.github.lithe-idea.java-support.type": {"title": "Java 类"},
+      "io.github.lithe-idea.java-support.type.class": {"title": "类"},
+      "io.github.lithe-idea.java-support.type.interface": {"title": "接口"},
+      "io.github.lithe-idea.java-support.type.record": {"title": "记录"},
+      "io.github.lithe-idea.java-support.type.enum": {"title": "枚举"},
+      "io.github.lithe-idea.java-support.type.annotation": {"title": "注解"},
+      "io.github.lithe-idea.java-support.type.exception": {"title": "异常"},
+      "io.github.lithe-idea.java-support.type.main": {"title": "包含 main() 的类"},
+      "io.github.lithe-idea.java-support.package": {"title": "包"}
+    }
+  },
   "settings": {
     "languageServerHome": {
       "title": "语言服务器目录",
@@ -32,7 +164,9 @@
   },
   "sections": {
     "Language server": "语言服务器",
-    "Project model": "工程模型"
+    "Project model": "工程模型",
+    "Java Compiler": "Java 编译器",
+    "Modules": "模块"
   },
   "settingActions": {
     "compiler": {

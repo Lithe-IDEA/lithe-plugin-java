@@ -19,6 +19,7 @@
 pub mod eclipse;
 mod idea;
 pub(crate) use idea::IdeaModule;
+mod marks;
 mod scan;
 pub mod servlet;
 mod web;
@@ -152,6 +153,7 @@ pub struct ProjectModel {
     pub descriptor: Option<String>,
     pub idea_modules: usize,
     pub(crate) idea_module_details: Vec<IdeaModule>,
+    pub(crate) directory_roles: BTreeMap<String, &'static str>,
     pub eclipse_projects: usize,
     /// Libraries for the invisible project; empty for managed kinds.
     pub libraries: Vec<Detected>,
@@ -204,6 +206,7 @@ pub fn detect(root: &Path, options: &ModelOptions, environment: &Environment) ->
         descriptor: None,
         idea_modules: 0,
         idea_module_details: Vec::new(),
+        directory_roles: BTreeMap::new(),
         eclipse_projects: found.eclipse_projects.len(),
         libraries: Vec::new(),
         source_paths: Vec::new(),
@@ -229,6 +232,7 @@ pub fn detect(root: &Path, options: &ModelOptions, environment: &Environment) ->
             .find(|file| !maven || file.ends_with("pom.xml"))
             .unwrap_or(build);
         model.descriptor = Some(relative_or_absolute(root, descriptor));
+        model.mark_layout(root, &found);
         return model;
     }
     if let Some(project) = found.eclipse_projects.first() {
@@ -316,6 +320,7 @@ pub fn detect(root: &Path, options: &ModelOptions, environment: &Environment) ->
             &environment.servlet,
         );
     }
+    model.mark_layout(root, &found);
     model
 }
 
@@ -605,7 +610,7 @@ pub(crate) mod tests {
         }
     }
 
-    fn environment(tree: &Tree) -> Environment {
+    pub(super) fn environment(tree: &Tree) -> Environment {
         Environment {
             servlet: ServletEnvironment {
                 variables: vec![],

@@ -172,20 +172,39 @@ Spring/MyBatis 等既有能力不属于本轮 Maven 验收范围。
 | `languageServer.launch` | 启动经过准备的 JDT LS |
 | `runtimes.install` | 由宿主下载并缓存清单固定来源、固定校验和的语言服务依赖 |
 | `languageServer.request` | JDT 构建、main、测试、类路径和调试扩展请求 |
-| `project.generate` | 既有 Java/Spring Boot 生成器 |
+| `project.generate` | Java、Spring Boot 和 JavaFX 生成器 |
 | `debug.launch`、`debug.attach`、`debug.start` | 声明 java-debug 适配器并经 Run 工作流发起调试 |
 | `run.start` | 启动用户项目或测试 JVM |
 | `ui.contribute` | 为 `language` 与 `compiler` 设置页贡献实时预览画布（`settingRegions[].view`） |
-| `window.messages` | 显示测试结果摘要 |
+| `tests.start` | 在宿主测试窗口运行、调试、按行重跑测试并读取本次结果 |
 | `workspace.metadata` | 取得工作区上下文与宿主提供的状态位置 |
+| `workspace.directoryMarks` | 在项目树标记源码、测试与资源目录。优先使用用户标记，关闭工作区或禁用插件时自动移除插件标记 |
 
 参考资料为上述 Core commit 的 `shared/plugins/contract/v1/` 与 Rust SDK 0.4.0。
 该 commit 的 SDK README/日志指南写有 `sdk-rust-v0.4.0` 发布标签，但远端当时没有这个标签或资产，
 因此依赖固定到同一 Core commit，不把未发布标签当作可下载输入。
 
+## 新建和运行 Java 应用程序
+
+配套的 Lithe 宿主提供插件声明的工作区运行配置和测试结果窗口。旧版宿主需要先升级到支持这些扩展点的版本。
+
+1. 新建项目时选 **Java**，再选构建系统和项目 JDK。已有项目可直接打开项目目录或构建文件。Maven、Gradle 和 Tomcat 功能需要相应插件。
+2. 运行一次可以点 `main` 左侧的三角形。要保存参数，点工具栏里的运行目标，选 **编辑运行配置… → + → 应用程序**。即使还没打开源码，也可以在 **主类** 右侧点 **…**，按类名、模块或路径搜索，按回车填入主类和模块。多个模块有同名主类时，选择对应的模块。
+3. **JRE** 默认继承项目 SDK。改选其他已安装的版本后，只有这份配置的运行和调试使用它。编译仍使用项目 JDK。共享配置只保存版本号，目标电脑缺少指定版本时需要重新选择。
+4. **虚拟机选项** 可以填 `"-Dmode=two words"`，**程序参数** 可以填 `one "two words"`。工作目录相对项目根目录。需要环境变量时点 **添加变量**。点 **确定** 后从工具栏运行或调试。
+5. 在 JUnit 或 TestNG 的类或方法左侧运行测试。测试窗口按用例显示状态。可以从失败行定位源码、重跑该方法或停止正在调试的测试。
+
+主类列表来自 JDT 导入的工程。语言服务首次启动时需要准备运行环境并完成导入。改名、删除入口或更换模块后，请重新选择主类。运行前会再次验证对应的声明和类路径。
+
+### 创建 JavaFX 应用
+
+在 **新建项目 → JavaFX** 选择 Maven 或 Gradle（Groovy 或 Kotlin DSL），填写包名并选择 JDK 17 或更高版本。点击 **下一步**，按需勾选 ControlsFX、FormsFX、ValidatorFX、Ikonli、BootstrapFX、TilesFX 或 FXGL，再点击 **创建**。向导会打开 `HelloApplication.java`。等构建工具完成导入，点 `main` 旁的运行图标。要调试按钮事件，在 `HelloController.onHelloButtonClick` 里设断点，调试后在窗口中输入名字并点 **Say hello**。
+
+模板随插件离线提供。首次构建需要用相应构建工具解析 OpenJFX 和选中的库。选择的库会同时出现在构建文件和 `module-info.java` 里。使用 Gradle 时，请选择与本机 Gradle 版本兼容的 JDK。
+
 ## 当前文件与单个函数/测试运行
 
-JDT 语义识别当前文件中的 `main`、JUnit 类和方法，提供 Run/Debug 入口；混合 main/test 类的类级入口优先显示测试动作。
+JDT 语义识别当前文件中的 `main`、JUnit 与 TestNG 类和方法，提供 Run/Debug 入口。混合 main/test 类的类级入口优先显示测试动作。
 
 点击前重新读取文档、校验路径和版本，保存成功后才启动；rerun 会重新验证当前声明。工作区相对路径统一使用 `/`，拒绝绝对路径、盘符、反斜杠、`.`、`..` 与控制字符。Linux 包的 ELF 可执行权限检查须在 Linux CI 验证。
 
@@ -197,9 +216,9 @@ JDT 语义识别当前文件中的 `main`、JUnit 类和方法，提供 Run/Debu
 | --- | --- |
 | 语言服务 | 使用固定 JDT LS 1.61.0 和独立的完整 JDK 25；缺失依赖自动准备，已有兼容安装复用；项目 JDK 单独选择 |
 | 运行与调试 | 在 `main` 方法和测试旁显示 Run/Debug 行内动作；点击后后端经 JDT LS 构建并解析类路径，用用户选择的 JDK 通过宿主 Run 窗口启动，调试经 java-debug 连接；当前 Viva 包暂不提供控制台堆栈链接 |
-| 测试 | 发现 JUnit/TestNG 测试项，按类或方法启动 Eclipse JUnit 运行器（TestNG 用 vscode-java-test 运行器），运行结束后显示通过/失败计数 |
+| 测试 | 发现 JUnit/TestNG 测试项，按类或方法启动 Eclipse JUnit 运行器（TestNG 用 vscode-java-test 运行器），在测试窗口显示逐项结果、失败堆栈和源码位置，点行内按钮重跑，在编辑器左侧查看状态 |
 | Spring Boot / MyBatis | 索引 Spring 端点与 MyBatis 映射，支持跳转 |
-| 新建项目 | 两个声明式项目生成器：Java（无构建系统，可选示例代码）、Spring Boot；Maven 原型和 Maven/Gradle 项目模板由 Maven、Gradle 插件提供 |
+| 新建项目 | Java（可选示例代码）、Spring Boot 和 JavaFX。Maven 原型及常规 Maven 和 Gradle 项目模板由对应构建插件提供 |
 | Maven / Gradle 工程 | 导入设置（settings 文件、本地仓库、offline、Gradle user home 等）由 Maven、Gradle 插件通过 `languageImport.settings` 提供，Java 不计算也不解析它们；后端收下后推给 JDT LS，Maven profiles 变化时触发 `java.project.updateSettings` |
 
 ## 语言服务器与 JDK
@@ -221,6 +240,7 @@ JDT 语义识别当前文件中的 `main`、JUnit 类和方法，提供 Run/Debu
 
 - **JDT LS**：设置 → 语言与框架 → Java →「语言服务器目录」。显式选择会检查完整 bundle 集合与当前平台配置的 SHA-256，必须匹配本插件验证的 1.61.0。目录不兼容时直接提示修正，不会忽略设置。留空时先复用缓存，再检查 `JDTLS_HOME`、`PATH`、Homebrew、Linuxbrew、mason.nvim、Scoop 和 VS Code Java 扩展中的服务器；这些位置找到的其他版本不会被当作兼容版本。
 - **运行 JDT LS 的 JDK**：工具链中的「JDK for JDT LS」（`jdtls-runtime`）。必须是当前平台的完整 JDK 25，包含可执行的 `java`、`javac`、模块镜像和 `jmods`；JRE、早期访问版本、其他大版本和不完整安装不能复用。自动准备只绑定此工具，不设置全局 `JAVA_HOME`。
+- **新建工程**时，Java 和 Spring Boot 向导都会把选中的 JDK 保存为当前项目的工具链。更换项目 JDK 不会改变 JDT LS 的运行环境。
 - **项目 JDK**：工具链中的「JDK」（`java`）可[按需下载 8、11、17、21、25](docs/managed-runtimes.md#项目-jdk)，按平台提供 Eclipse Temurin、Microsoft Build of OpenJDK 和 Azul Zulu。即使版本相同，也可按发行商分别安装；选中并应用才会切换。项目 JDK 25 与语言服务 JDK 25 独立。选择语言服务 JDK 不会修改项目的 source/target/release、Maven/Gradle 设置或运行 JDK。未选择项目 JDK 时，JDT 自身的默认行为仍可能使用服务 JDK；旧项目应明确选择项目运行环境。
 
 首次准备需要访问清单中的官方下载源；环境齐全后不再为启动语言服务联网。Maven/Gradle 项目依赖的下载仍由各自工具和设置控制。自动配齐环境解决启动依赖缺失、路径与版本混装等问题；它不能自动修复错误的项目模型、私有仓库认证、项目依赖或上游 JDT 兼容性缺陷。
@@ -259,7 +279,7 @@ JDT 语义识别当前文件中的 `main`、JUnit 类和方法，提供 Run/Debu
 
 | 事实 | 级别 | 来源 | 内容 |
 | --- | --- | --- | --- |
-| 关键操作成功：`runConfig.selectJava`、`debug.javaTestLaunch`、`execution.planLaunchCommand`、`java.prepareLaunch`、`java.resolveLaunch`、`java.runAction`、`java.rerun`、`java.navigation.invoke`、`languageImport.settingsChanged`（`backend/src/lib.rs` 的 `KEY_OPERATIONS`） | INFO | SDK 自动 | 操作 ID、耗时 |
+| 关键操作成功：`runConfig.selectJava`、`debug.javaTestLaunch`、`execution.planLaunchCommand`、`java.prepareLaunch`、`java.resolveLaunch`、`java.runAction`、`java.rerun`、`java.testRunner`、`java.testFinished`、`java.navigation.invoke`、`languageImport.settingsChanged`（`backend/src/lib.rs` 的 `KEY_OPERATIONS`） | INFO | SDK 自动 | 操作 ID、耗时 |
 | 其余函数成功（编辑器驱动或启动时的读取，如 `java.runMarkers`、`java.codeVision`、`java.navigation.collect`、`spring.index`、`settings.view`） | 不记录 | `suppress_success_diagnostics`（`backend/src/lib.rs`） | — |
 | 任一函数失败 | ERROR | SDK 自动 | 类别为 `pluginErrorCode`（如 `java.invalidRequest`；`languageImport.settingsChanged` 的 `relay.caller_missing`、`relay.context_missing`、`relay.invalid_params`）、耗时；不含消息与 `details` |
 | 领域命令失败类别 | ERROR | `plugin_error_code` | `java.invalidRequest`、`java.workspaceNotFound`、`java.permissionDenied`、`java.notSupported`、`java.runtimeMissing`、`java.processStartFailed`、`java.processFailed`、`java.parseFailed`、`java.cancelled`、`java.timedOut`、`java.connectionClosed`、`java.unknown`；SDK 识别的取消不记录 |
@@ -271,8 +291,8 @@ JDT 语义识别当前文件中的 `main`、JUnit 类和方法，提供 Run/Debu
 | 列出 `languageImport.settings` 提供方失败、单个提供方失败或超时、答复不可用、答复含越界键、提供方导出的函数版本不符 | WARN（`degraded`） | `backend/src/plugin_functions.rs` | 类别 `relay.providers_unavailable`、`relay.provider_failed`、`relay.provider_timed_out`、`relay.settings_rejected`、`relay.keys_rejected`、`relay.provider_version_mismatch`，计数；不含提供方 ID |
 | 取不到工作区根目录、设置推给 JDT LS 失败、单个工程的 profiles 更新失败、语言服务器状态通知格式不对 | WARN（`degraded`） | `backend/src/settings_session.rs` | 类别 `session.root_unavailable`、`session.push_failed`、`session.project_update_failed`、`session.state_invalid`，计数；操作 ID 为 `notification`（状态通知触发）或 `languageImport.settingsChanged` |
 | 插件存储清理失败 | WARN（`degraded`） | `crates/java-domain/src/host/diagnostics.rs`（`host::diagnostics`） | 类别 `storage.cleanup_failed.<阶段>`（阶段为 `jdt-configuration`、`jdt-settings`、`java-argfile-remove`），计数 |
-| 运行动作失败 | ERROR | SDK 自动 | `backend/src/run.rs` 的 `RUN_ERROR_CODES`：`run.invalid_params`、`run.context_missing`、`run.workspace_unavailable`、`run.language_server_failed`、`run.build_failed`、`run.no_tests`、`run.port_unavailable`、`run.host_rejected`、`run.classpath_failed` |
-| 动作注册、上下文读取或测试结果摘要降级 | WARN | SDK `degraded` | `RUN_CATEGORIES`：`run.actions_registration_failed`、`run.contexts_unavailable`、`run.result_summary_failed` |
+| 运行动作失败 | ERROR | SDK 自动 | `backend/src/run.rs` 的 `RUN_ERROR_CODES`：`run.invalid_params`、`run.context_missing`、`run.workspace_unavailable`、`run.language_server_failed`、`run.build_failed`、`run.no_tests`、`run.test_report_failed`、`run.port_unavailable`、`run.host_rejected`、`run.classpath_failed` |
+| 动作注册或上下文读取降级 | WARN | SDK `degraded` | `RUN_CATEGORIES`：`run.actions_registration_failed`、`run.contexts_unavailable`、`run.actions_query_deferred`、`run.actions_query_exhausted`、`run.actions_progress_limit` |
 | 双向导航动作失败 | ERROR | SDK 自动 | `backend/src/navigation.rs` 的 `NAV_ERROR_CODES`：`nav.invalid_params`、`nav.context_missing`、`nav.workspace_unavailable`、`nav.language_server_failed` |
 | 导航动作注册或上下文读取降级 | WARN | SDK `degraded` | `NAV_CATEGORIES`：`nav.actions_registration_failed`、`nav.contexts_unavailable` |
 | 冷索引动作查询延迟/恢复、自动刷新耗尽 | WARN | SDK `degraded` / `recovered` | `run.actions_query_deferred`、`run.actions_query_exhausted`、`run.actions_progress_limit`，每个失败周期记录延迟及恢复/耗尽，不含工作区内容 |

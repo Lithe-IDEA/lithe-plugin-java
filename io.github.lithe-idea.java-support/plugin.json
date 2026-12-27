@@ -4,7 +4,7 @@
   "displayName": "Java Support",
   "version": "4.5.1",
   "pluginAPIVersion": 0,
-  "requires": {"backend": 0, "debugAdapters": 0, "languages": 0, "languageServers": 0, "pluginFunctions": 0, "settings": 0, "projectGenerators": 0, "toolDefinitions": 1, "toolchainProviders": 0, "sourceSettings": 1, "managedRuntimes": 1, "ui": 0},
+  "requires": {"backend": 0, "debugAdapters": 0, "languages": 0, "languageServers": 0, "pluginFunctions": 0, "settings": 0, "projectGenerators": 0, "runConfigurationTypes": 0, "toolDefinitions": 1, "toolchainProviders": 0, "sourceSettings": 1, "managedRuntimes": 1, "ui": 0},
   "managedRuntimes": {
     "resolve": {
       "function": "java.resolveRuntimes",
@@ -800,8 +800,8 @@
     "displayName": "Lithe Community",
     "signatureRequirement": "none"
   },
-  "permissions": ["backend.launch", "toolchains.provide", "runtimes.install", "ui.contribute", "documents.contentProvider", "documents.read", "documents.save", "editor.actions", "languageServer.launch", "languageServer.request", "project.generate", "debug.launch", "debug.attach", "debug.start", "run.start", "window.messages", "workspace.metadata"],
-  "activationEvents": ["onLanguage:java", "onDebug:java"],
+  "permissions": ["backend.launch", "toolchains.provide", "runtimes.install", "ui.contribute", "views.refresh", "documents.contentProvider", "documents.read", "documents.save", "editor.actions", "languageServer.launch", "languageServer.request", "project.generate", "debug.launch", "debug.attach", "debug.start", "run.start", "tests.start", "workspace.metadata", "workspace.directoryMarks"],
+  "activationEvents": ["onLanguage:java", "onDebug:java", "onView:io.github.lithe-idea.java-support.libraries"],
   "toolDefinitions": [
     {
       "id": "java",
@@ -1458,7 +1458,7 @@
         "textDocument/definition",
         "java/findLinks"
       ],
-      "commands": ["java.project.getAll", "java.project.getSettings", "java.project.getClasspaths", "lithe.java.projectModel.describe", "java.project.updateSettings", "vscode.java.buildWorkspace", "vscode.java.resolveClasspath", "vscode.java.resolveMainMethod", "vscode.java.test.findTestTypesAndMethods", "vscode.java.test.junit.argument"],
+      "commands": ["java.project.getAll", "java.project.getSettings", "java.project.getClasspaths", "lithe.java.projectModel.describe", "lithe.java.projectModel.libraries", "java.project.updateSettings", "vscode.java.buildWorkspace", "vscode.java.resolveClasspath", "vscode.java.resolveMainClass", "vscode.java.resolveMainMethod", "vscode.java.test.findTestTypesAndMethods", "vscode.java.test.junit.argument"],
       "forwardNotifications": ["language/eventNotification", "language/progressReport", "language/status"],
       "state": {
         "scope": "workspace",
@@ -1484,6 +1484,65 @@
       "path": "bin/lithe-java-backend"
     }
   },
+  "ui": {
+    "toolWindows": [
+      {
+        "id": "io.github.lithe-idea.java-support.libraries",
+        "title": "External Libraries",
+        "placement": "project",
+        "languageID": "java",
+        "view": {"function": "java.libraries"},
+        "icon": {"host": "library"}
+      }
+    ],
+    "newItems": [
+      {
+        "id": "io.github.lithe-idea.java-support.type",
+        "title": "Java Class",
+        "order": 10,
+        "kind": "file",
+        "function": "java.newItem",
+        "icon": {"path": "icons/java.svg", "darkPath": "icons/java_dark.svg", "mode": "original"},
+        "variants": [
+          {"id": "class", "title": "Class"},
+          {"id": "interface", "title": "Interface"},
+          {"id": "record", "title": "Record"},
+          {"id": "enum", "title": "Enum"},
+          {"id": "annotation", "title": "Annotation"},
+          {"id": "exception", "title": "Exception"},
+          {"id": "main", "title": "Class with main()"}
+        ]
+      },
+      {
+        "id": "io.github.lithe-idea.java-support.package",
+        "title": "Package",
+        "order": 20,
+        "kind": "directory",
+        "function": "java.newItem"
+      }
+    ]
+  },
+  "runConfigurationTypes": [
+    {
+      "id": "application",
+      "displayName": "Application",
+      "icon": {"path": "icons/java.svg", "darkPath": "icons/java_dark.svg", "mode": "original"},
+      "launcher": {
+        "tool": "java",
+        "languageID": "java",
+        "debugConfigurationType": "java",
+        "function": "java.planApplication",
+        "runtimeVersionField": "runtime",
+        "targets": {"field": "mainClass", "function": "java.mainClasses"}
+      },
+      "fields": [
+        {"id": "runtime", "kind": "text", "title": "JRE", "placeholder": "Project SDK", "description": "Run and debug this configuration with the project JDK or another installed version. Compilation uses the project JDK."},
+        {"id": "mainClass", "kind": "text", "title": "Main class", "required": true, "placeholder": "com.example.Main"},
+        {"id": "module", "kind": "text", "title": "Use classpath of module", "placeholder": "Choose from main class"},
+        {"id": "vmOptions", "kind": "arguments", "title": "VM options", "placeholder": "-Xmx512m -Dkey=value"}
+      ]
+    }
+  ],
   "projectGenerators": [
     {
       "id": "java",
@@ -1498,7 +1557,8 @@
           "type": "tool",
           "title": "JDK",
           "tool": "java",
-          "minimumVersion": "11"
+          "minimumVersion": "11",
+          "pinAs": "project"
         },
         {
           "id": "addSampleCode",
@@ -1531,6 +1591,13 @@
       "id": "spring-boot",
       "displayName": "Spring Boot",
       "description": "A Spring Boot project from Spring Initializr.",
+      "optionSource": {
+        "urlField": "serverUrl",
+        "accept": "application/vnd.initializr.v2.3+json",
+        "function": "java.initializrOptions",
+        "selector": "bootVersion",
+        "items": "dependencies"
+      },
       "section": "generator",
       "order": 20,
       "icon": {"path": "icons/spring-boot.svg", "darkPath": "icons/spring-boot_dark.svg", "mode": "original"},
@@ -1599,7 +1666,8 @@
           "title": "JDK",
           "description": "The JDK the new project uses. It must be at least the Java version below.",
           "tool": "java",
-          "minimumVersion": "17"
+          "minimumVersion": "17",
+          "pinAs": "project"
         },
         {
           "id": "javaVersion",
@@ -1711,9 +1779,193 @@
         {"path": "build.gradle", "when": {"field": "type", "equals": "gradle-project"}},
         {"path": "build.gradle.kts", "when": {"field": "type", "equals": "gradle-project-kotlin"}}
       ]
+    },
+    {
+      "id": "javafx",
+      "displayName": "JavaFX",
+      "description": "A modular JavaFX desktop application with an FXML view and controller.",
+      "section": "generator",
+      "order": 25,
+      "icon": {
+        "path": "icons/javafx.svg",
+        "darkPath": "icons/javafx_dark.svg",
+        "mode": "original"
+      },
+      "requirements": [
+        {
+          "languageID": "java"
+        },
+        {
+          "buildSystemID": "maven",
+          "when": {
+            "field": "type",
+            "equals": "maven"
+          }
+        },
+        {
+          "buildSystemID": "gradle",
+          "when": {
+            "field": "type",
+            "oneOf": [
+              "gradle",
+              "gradle-kotlin"
+            ]
+          }
+        }
+      ],
+      "fields": [
+        {
+          "id": "type",
+          "type": "enum",
+          "title": "Type",
+          "presentation": "segmented",
+          "default": "maven",
+          "options": [
+            {
+              "value": "maven",
+              "title": "Maven"
+            },
+            {
+              "value": "gradle",
+              "title": "Gradle - Groovy"
+            },
+            {
+              "value": "gradle-kotlin",
+              "title": "Gradle - Kotlin"
+            }
+          ]
+        },
+        {
+          "id": "groupId",
+          "type": "text",
+          "title": "Group",
+          "description": "Usually the reversed domain name of your organization, such as com.example.",
+          "default": "com.example",
+          "pattern": "[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*",
+          "maxLength": 200
+        },
+        {
+          "id": "artifactId",
+          "type": "text",
+          "title": "Artifact",
+          "description": "The name of the artifact the build produces.",
+          "default": "${project.name}",
+          "pattern": "[A-Za-z0-9_][A-Za-z0-9_.-]*",
+          "maxLength": 200
+        },
+        {
+          "id": "packageName",
+          "type": "text",
+          "title": "Package name",
+          "default": "${field.groupId}.${field.artifactId|package}",
+          "pattern": "[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*",
+          "maxLength": 200
+        },
+        {
+          "id": "jdk",
+          "type": "tool",
+          "title": "JDK",
+          "description": "The JDK for this project. Java 17 or later is required.",
+          "tool": "java",
+          "minimumVersion": "17",
+          "pinAs": "project"
+        },
+        {
+          "id": "libraries",
+          "type": "multiSelect",
+          "title": "Libraries",
+          "options": [
+            {
+              "value": "controlsfx",
+              "title": "ControlsFX",
+              "group": "UI controls",
+              "description": "Additional controls and dialogs"
+            },
+            {
+              "value": "formsfx",
+              "title": "FormsFX",
+              "group": "UI controls",
+              "description": "Form construction and data binding"
+            },
+            {
+              "value": "validatorfx",
+              "title": "ValidatorFX",
+              "group": "UI controls",
+              "description": "Validation for form inputs"
+            },
+            {
+              "value": "ikonli",
+              "title": "Ikonli",
+              "group": "Style and icons",
+              "description": "Icon fonts in JavaFX controls"
+            },
+            {
+              "value": "bootstrapfx",
+              "title": "BootstrapFX",
+              "group": "Style and icons",
+              "description": "Bootstrap styles for JavaFX"
+            },
+            {
+              "value": "tilesfx",
+              "title": "TilesFX",
+              "group": "Visualization",
+              "description": "Dashboard tiles and charts"
+            },
+            {
+              "value": "fxgl",
+              "title": "FXGL",
+              "group": "Games",
+              "description": "Game engine for JavaFX"
+            }
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "kind": "files",
+          "source": "templates/javafx/shared"
+        },
+        {
+          "kind": "files",
+          "source": "templates/javafx/java",
+          "target": "src/main/java/${field.packageName|path}"
+        },
+        {
+          "kind": "files",
+          "source": "templates/javafx/resources",
+          "target": "src/main/resources/${field.packageName|path}"
+        },
+        {
+          "kind": "files",
+          "source": "templates/javafx/maven",
+          "when": {
+            "field": "type",
+            "equals": "maven"
+          }
+        },
+        {
+          "kind": "files",
+          "source": "templates/javafx/gradle",
+          "when": {
+            "field": "type",
+            "equals": "gradle"
+          }
+        },
+        {
+          "kind": "files",
+          "source": "templates/javafx/gradle-kotlin",
+          "when": {
+            "field": "type",
+            "equals": "gradle-kotlin"
+          }
+        }
+      ],
+      "openFiles": [
+        "src/main/java/${field.packageName|path}/HelloApplication.java"
+      ]
     }
   ],
-  "settingActions": [{"id": "compiler", "title": "Read compiler settings", "description": "Read actual Eclipse JDT project settings. Save writes the displayed native preferences or library configuration files.", "function": "compiler.settings", "sourceEditor": {"editFunction": "compiler.prepareSettings", "languageID": "java"}, "page": {"compilerID": "java"}}, {"id": "libraries", "title": "Read project structure", "description": "Read each module's source folders, output folder, JRE and dependencies. Save writes Eclipse .classpath files and the library configuration files shown; Maven and Gradle modules are read-only.", "function": "libraries.settings", "sourceEditor": {"editFunction": "compiler.prepareSettings", "languageID": "java"}}],
+  "settingActions": [{"id": "compiler", "title": "Read compiler settings", "section": "Java Compiler", "description": "Read actual Eclipse JDT project settings. Save writes the displayed native preferences or library configuration files.", "function": "compiler.settings", "sourceEditor": {"editFunction": "compiler.prepareSettings", "languageID": "java"}, "page": {"compilerID": "java"}}, {"id": "libraries", "title": "Read project structure", "section": "Modules", "page": {"languageID": "java"}, "description": "Read each module's source folders, output folder, JRE and dependencies. Save writes Eclipse .classpath files and the library configuration files shown; Maven and Gradle modules are read-only.", "function": "libraries.settings", "sourceEditor": {"editFunction": "compiler.prepareSettings", "languageID": "java"}}],
   "settingRegions": [
     {
       "id": "language",

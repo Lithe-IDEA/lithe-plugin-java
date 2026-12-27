@@ -22,16 +22,23 @@
 //!    runner arguments. It then calls `run/start`, so the host's Run window
 //!    owns the process. `Rerun` comes back through [`RERUN_FUNCTION_ID`] with
 //!    the same params.
-//! 4. A test launch opens one loopback port the Eclipse JUnit runner reports
-//!    to. A listener thread counts the results and shows them in a window
-//!    message; it stops when the host reports `run/didExit`.
+//! 4. Tests run in the host's native test window. Its runner binds one
+//!    local report socket to a supervised launch, then returns the framework
+//!    events to Core. Only the host's merged outcomes drive gutter icons.
 //!
 //! # Not yet covered
 //!
 //! - Long or non-ASCII Windows classpaths use a host-owned manifest JAR. Long module
 //!   paths and other oversized arguments still need separate planning.
-//! - The result summary is English text until plugin backends can reach the
-//!   host's i18n service (API-37).
+pub(crate) mod application;
+mod test_events;
+mod test_feedback;
+mod test_runner;
+
+pub use test_feedback::test_finished_function;
+pub use test_runner::test_runner_function;
+pub const TEST_RUNNER_FUNCTION_ID: &str = "java.testRunner";
+pub const TEST_FINISHED_FUNCTION_ID: &str = "java.testFinished";
 
 use crate::launch::{self, TEST_RUNNER};
 use crate::settings_session::{SettingsSession, EXECUTE_COMMAND, REQUEST_METHOD, SERVER_ID};
@@ -47,8 +54,8 @@ use lithe_java_domain::lsp::languages::java_tests::{
     java_test_items_command, normalize_java_test_items, JavaTestItem as CollectedTestItem,
 };
 use lithe_java_domain::lsp::languages::{
-    java_run_markers, JavaRunMarker, JavaRunMarkerKind, JavaRunMarkersRequest, MainMethodInput,
-    RangeInput, TestItemInput,
+    java_run_markers, JavaRunMarker, JavaRunMarkerKind, JavaRunMarkerStatus, JavaRunMarkersRequest,
+    MainMethodInput, RangeInput, TestItemInput,
 };
 use lithe_java_domain::testing::jdt_test_items::{self, JavaTestItem, LAUNCH_ARGUMENTS_COMMAND};
 use lithe_plugin_sdk::{
@@ -57,13 +64,11 @@ use lithe_plugin_sdk::{
 };
 use serde_json::json;
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::io::{BufRead, BufReader, Cursor, Write};
+use std::io::{Cursor, Write};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// Function the host calls to collect the actions of one `.java` document.
 pub const COLLECT_FUNCTION_ID: &str = "java.collectActions";
@@ -150,6 +155,8 @@ pub const RUN_BUILD_FAILED: &str = "run.build_failed";
 
 /// Plugin error code of a test launch whose file has no matching test.
 pub const RUN_NO_TESTS: &str = "run.no_tests";
+/// The selected test runner did not produce a complete usable report.
+pub const RUN_TEST_REPORT: &str = "run.test_report_failed";
 
 /// Plugin error code of a launch that could not open a loopback port.
 pub const RUN_PORT_UNAVAILABLE: &str = "run.port_unavailable";
@@ -168,6 +175,7 @@ pub const RUN_ERROR_CODES: &[&str] = &[
     RUN_LANGUAGE_SERVER_FAILED,
     RUN_BUILD_FAILED,
     RUN_NO_TESTS,
+    RUN_TEST_REPORT,
     RUN_PORT_UNAVAILABLE,
     RUN_HOST_REJECTED,
     RUN_CLASSPATH_FAILED,
@@ -180,9 +188,6 @@ pub const RUN_ACTIONS_REGISTRATION_FAILED: &str = "run.actions_registration_fail
 /// registered or refreshed.
 pub const RUN_CONTEXTS_UNAVAILABLE: &str = "run.contexts_unavailable";
 
-/// Category reported when the test result summary could not be shown.
-pub const RUN_RESULT_SUMMARY_FAILED: &str = "run.result_summary_failed";
-
 /// Reports one degraded category with a count; the backend builds it around
 /// its diagnostics channel.
 pub type Report = Arc<dyn Fn(&str, u64) + Send + Sync>;
@@ -191,7 +196,6 @@ pub type Report = Arc<dyn Fn(&str, u64) + Send + Sync>;
 pub const RUN_CATEGORIES: &[&str] = &[
     RUN_ACTIONS_REGISTRATION_FAILED,
     RUN_CONTEXTS_UNAVAILABLE,
-    RUN_RESULT_SUMMARY_FAILED,
     RUN_ACTIONS_QUERY_DEFERRED,
     RUN_ACTIONS_QUERY_EXHAUSTED,
     RUN_ACTIONS_PROGRESS_LIMIT,
@@ -204,14 +208,14 @@ pub const RUN_ACTIONS_QUERY_EXHAUSTED: &str = "run.actions_query_exhausted";
 /// Upstream progress exceeded the bounded per-workspace job set.
 pub const RUN_ACTIONS_PROGRESS_LIMIT: &str = "run.actions_progress_limit";
 
-/// The run state of the backend: the actions binding per context and the
-/// result listener per running test launch. Shared between the functions,
-/// the notification handlers and the listener threads.
+/// Per-backend action registrations, test feedback, and recent process exits.
 pub struct RunSession {
     settings: Arc<SettingsSession>,
     handle: BackendHandle,
+    action_labels: Mutex<ActionLabels>,
     registrations: Mutex<HashMap<String, Registration>>,
-    listeners: Mutex<HashMap<String, Arc<ResultListener>>>,
+    exits: Mutex<test_runner::Exits>,
+    test_feedback: Mutex<test_feedback::Feedback>,
     /// One bounded recovery record per active workspace, never per document.
     action_queries: Mutex<HashMap<String, ActionQueryState>>,
 }
@@ -339,6 +343,18 @@ enum TargetKind {
 }
 
 impl Target {
+    // The host repeats the exact original action in the console. Only the
+    // toolbar may switch modes, using the other action supplied here.
+    fn rerun(&self) -> Value {
+        let mut other = self.clone();
+        other.debug = !self.debug;
+        json!({
+            "function": RERUN_FUNCTION_ID,
+            "data": self.to_value(),
+            "alternateData": other.to_value(),
+        })
+    }
+
     fn to_value(&self) -> Value {
         json!({
             "mode": if self.debug { "debug" } else { "run" },
@@ -397,8 +413,10 @@ impl RunSession {
         Self {
             handle,
             settings,
+            action_labels: Mutex::new(ActionLabels::for_locale(None)),
             registrations: Mutex::new(HashMap::new()),
-            listeners: Mutex::new(HashMap::new()),
+            exits: Mutex::default(),
+            test_feedback: Mutex::default(),
             action_queries: Mutex::new(HashMap::new()),
         }
     }
@@ -468,6 +486,7 @@ impl RunSession {
             }
         }
         lock(&self.action_queries).retain(|id, _| seen.contains(id));
+        lock(&self.test_feedback).retain(&seen);
         Ok(failures)
     }
 
@@ -585,6 +604,11 @@ impl RunSession {
         }
     }
 
+    /// Records the UI language before the SDK starts registering actions.
+    pub fn set_locale(&self, locale: Option<&str>) {
+        *lock(&self.action_labels) = ActionLabels::for_locale(locale);
+    }
+
     /// Refreshes open-document actions after readiness or a JDT project-model
     /// change. Progressive imports can finish additional modules after
     /// ServiceReady, so readiness alone is not the last collection boundary.
@@ -634,13 +658,14 @@ impl RunSession {
         }
     }
 
-    /// Stops the result listener of a finished run.
+    /// The process may exit before the host's launch reply is received.
     pub fn run_did_exit(&self, params: &Value) {
-        let Some(run_id) = params.get("runID").and_then(Value::as_str) else {
-            return;
-        };
-        if let Some(listener) = lock(&self.listeners).remove(run_id) {
-            listener.stop();
+        if let Some(id) = params.get("runID").and_then(Value::as_str) {
+            let code = params
+                .get("exitCode")
+                .and_then(Value::as_i64)
+                .and_then(|v| i32::try_from(v).ok());
+            lock(&self.exits).record(id, code);
         }
     }
 }
@@ -700,16 +725,17 @@ pub fn collect_actions_function(
             })
             .collect(),
         test_items: items.iter().map(test_item_input).collect(),
-        test_cases: Vec::new(),
+        test_cases: lock(&session.test_feedback).cases(reference, path),
     };
     let markers = java_run_markers(request)
         .map_err(|error| failure(RUN_INVALID_PARAMS, error.message))?
         .markers;
+    let labels = *lock(&session.action_labels);
     let actions: Vec<Value> = markers
         .iter()
         .take(MAX_ACTIONS)
         .enumerate()
-        .map(|(index, marker)| action(index, marker, path, !methods.is_empty()))
+        .map(|(index, marker)| action(index, marker, path, !methods.is_empty(), labels))
         .collect();
     Ok(json!({"actions": actions}))
 }
@@ -728,9 +754,40 @@ fn test_item_input(item: &CollectedTestItem) -> TestItemInput {
     }
 }
 
+// Only the menu verbs are localized. Reruns and test selection use the
+// original marker label and identifiers regardless of the UI language.
+#[derive(Clone, Copy)]
+struct ActionLabels {
+    run: &'static str,
+    debug: &'static str,
+}
+
+impl ActionLabels {
+    fn for_locale(locale: Option<&str>) -> Self {
+        let language = locale.unwrap_or_default().trim().split(['-', '_']).next();
+        if language.is_some_and(|tag| tag.eq_ignore_ascii_case("zh")) {
+            Self {
+                run: "运行",
+                debug: "调试",
+            }
+        } else {
+            Self {
+                run: "Run",
+                debug: "Debug",
+            }
+        }
+    }
+}
+
 /// One gutter action: `Run` with a `Debug` alternative, on the first column
 /// of the declaration line (one-based, half-open).
-fn action(index: usize, marker: &JavaRunMarker, path: &str, has_main: bool) -> Value {
+fn action(
+    index: usize,
+    marker: &JavaRunMarker,
+    path: &str,
+    has_main: bool,
+    labels: ActionLabels,
+) -> Value {
     let line = marker.line + 1;
     let (kind, icon) = match marker.kind {
         JavaRunMarkerKind::Main => (TargetKind::Main, "run"),
@@ -740,6 +797,12 @@ fn action(index: usize, marker: &JavaRunMarker, path: &str, has_main: bool) -> V
             (TargetKind::Test, if has_main { "test" } else { "run-all" })
         }
         JavaRunMarkerKind::TestMethod => (TargetKind::Test, "test"),
+    };
+    let icon = match marker.status {
+        JavaRunMarkerStatus::Passed => "test-passed",
+        JavaRunMarkerStatus::Failed => "test-failed",
+        JavaRunMarkerStatus::Skipped => "test-skipped",
+        JavaRunMarkerStatus::None => icon,
     };
     let target = |debug: bool| Target {
         debug,
@@ -756,12 +819,12 @@ fn action(index: usize, marker: &JavaRunMarker, path: &str, has_main: bool) -> V
             "start": {"line": line, "column": 1},
             "end": {"line": line, "column": 1},
         },
-        "title": format!("Run '{}'", marker.label),
+        "title": format!("{} '{}'", labels.run, marker.label),
         "icon": icon,
         "invoke": {"functionID": RUN_ACTION_FUNCTION_ID, "params": target(false).to_value()},
         "alternatives": [{
             "id": "debug",
-            "title": format!("Debug '{}'", marker.label),
+            "title": format!("{} '{}'", labels.debug, marker.label),
             "icon": "debug",
             "invoke": {"functionID": RUN_ACTION_FUNCTION_ID, "params": target(true).to_value()},
         }],
@@ -790,7 +853,18 @@ pub fn run_action_function(
     {
         return Err(invalid_target());
     }
-    let actions = collect_actions_function(session, snapshot, context)?;
+    require_action(&collect_actions_function(session, snapshot, context)?, data)?;
+    host.request(
+        "lithe/host/documents/save",
+        json!({"context": reference.to_value(),
+        "documentID": params["documentID"], "expectedVersion": params["expectedVersion"]}),
+    )?;
+    start(&target, context)
+}
+
+// The target must still be one of the current actions offered by JDT. Neither
+// an old title selection nor an editor click can supply new launch arguments.
+fn require_action(actions: &Value, data: &Value) -> Result<(), FunctionError> {
     let valid = actions["actions"].as_array().is_some_and(|actions| {
         actions.iter().any(|action| {
             action["invoke"]["params"] == *data
@@ -804,79 +878,86 @@ pub fn run_action_function(
     if !valid {
         return Err(invalid_target());
     }
-    host.request(
-        "lithe/host/documents/save",
-        json!({"context": reference.to_value(),
-        "documentID": params["documentID"], "expectedVersion": params["expectedVersion"]}),
-    )?;
-    start(session, &target, context)
+    Ok(())
 }
 
-/// Runs a rerun: the host passes the start's `rerun.data` as the params.
+/// Revalidates a previous target. An open editor retains its normal version
+/// check and save path. For a closed editor, query the same language server
+/// against the file on disk without opening or saving an unrelated document.
 pub fn rerun_function(
     session: &RunSession,
     params: Value,
     context: &Context,
 ) -> Result<Value, FunctionError> {
+    context.check_cancelled()?;
+    let target = Target::from_value(&params)?;
     let reference = workspace_context(context)?;
     let documents = context.host().documents().list(reference)?;
-    let document = documents["documents"]
+    let open = documents["documents"]
         .as_array()
-        .into_iter()
-        .flatten()
-        .find(|document| document["path"] == params["path"])
         .ok_or_else(invalid_target)?;
-    run_action_function(
-        session,
-        json!({
-            "documentID": document["documentID"],
-            "expectedVersion": document["version"], "data": params
-        }),
-        context,
-    )
+    if let Some(document) = open.iter().find(|document| document["path"] == target.path) {
+        return run_action_function(
+            session,
+            json!({
+                "documentID": document["documentID"],
+                "expectedVersion": document["version"], "data": params
+            }),
+            context,
+        );
+    }
+    let root = dunce::canonicalize(workspace_root(context.host(), reference)?)
+        .map_err(|_| invalid_target())?;
+    let file = dunce::canonicalize(root.join(&target.path)).map_err(|_| invalid_target())?;
+    if !file.starts_with(&root) || !file.is_file() {
+        return Err(invalid_target());
+    }
+    let actions =
+        collect_actions_function(session, json!({"document":{"path":target.path}}), context)?;
+    require_action(&actions, &params)?;
+    start(&target, context)
 }
 
 /// Prepares the process of a target and asks the host to start it.
-fn start(session: &RunSession, target: &Target, context: &Context) -> Result<Value, FunctionError> {
+fn start(target: &Target, context: &Context) -> Result<Value, FunctionError> {
     context.check_cancelled()?;
     let reference = workspace_context(context)?;
     let host = context.host();
-    let root = workspace_root(host, reference)?;
+    if target.kind == TargetKind::Test {
+        host.request(
+            "lithe/host/tests/start",
+            json!({
+                "context":reference.to_value(),
+                "runner":TEST_RUNNER_FUNCTION_ID,
+                "onFinish":TEST_FINISHED_FUNCTION_ID,
+                "filters":["suite","case"],
+                "data":target.to_value()
+            }),
+        )?;
+    } else {
+        let root = workspace_root(host, reference)?;
+        let process = main_process(host, reference, &root, target)?;
+        start_process(target, process, &root, context, None)?;
+    }
+    Ok(Value::Null)
+}
+
+fn start_process(
+    target: &Target,
+    mut process: Process,
+    root: &Path,
+    context: &Context,
+    test_run_id: Option<&str>,
+) -> Result<String, FunctionError> {
+    context.check_cancelled()?;
+    let reference = workspace_context(context)?;
+    let host = context.host();
     let debug_port = if target.debug {
         Some(free_port()?)
     } else {
         None
     };
-    let (mut process, listener) = match target.kind {
-        TargetKind::Main => (main_process(host, reference, &root, target)?, None),
-        TargetKind::Test => {
-            let (process, listener) = test_process(session, host, reference, &root, target)?;
-            (process, Some(listener))
-        }
-    };
-    context.check_cancelled()?;
-    process.arguments = with_utf8_encoding(std::mem::take(&mut process.arguments));
-    if let Some(port) = debug_port {
-        // The agent goes first so it applies before any other VM argument;
-        // Spring DevTools restarts would detach the debugger, so they are off.
-        let mut arguments = vec![
-            format!(
-                "-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=localhost:{port}"
-            ),
-            "-Dspring.devtools.restart.enabled=false".to_owned(),
-        ];
-        arguments.append(&mut process.arguments);
-        process.arguments = arguments;
-    }
-    let (arguments, temporary_files) = match run_arguments(&process, &root, cfg!(windows)) {
-        Ok(prepared) => prepared,
-        Err(error) => {
-            if let Some(listener) = listener {
-                listener.stop();
-            }
-            return Err(error);
-        }
-    };
+    let (arguments, temporary_files) = prepared_arguments(&mut process, root, debug_port)?;
     let mut params = json!({
         "context": reference.to_value(),
         "label": target.label,
@@ -886,7 +967,7 @@ fn start(session: &RunSession, target: &Target, context: &Context) -> Result<Val
             "workingDirectory": process.working_directory,
             "environment": {},
         },
-        "rerun": {"function": RERUN_FUNCTION_ID, "data": target.to_value()},
+        "rerun": target.rerun(),
     });
     if !temporary_files.is_empty() {
         params["temporaryFiles"] = Value::Array(temporary_files);
@@ -897,22 +978,18 @@ fn start(session: &RunSession, target: &Target, context: &Context) -> Result<Val
             "target": {"kind": "connection", "port": port},
         });
     }
-    let started = match host.request(RUN_START_METHOD, params) {
-        Ok(started) => started,
-        Err(error) => {
-            if let Some(listener) = listener {
-                listener.stop();
-            }
-            return Err(failure(RUN_HOST_REJECTED, error.message().to_owned()));
-        }
-    };
-    // Without a run ID no `didExit` can reach the listener; it then ends by
-    // its own timeout after one connection or none.
-    if let (Some(listener), Some(run_id)) = (listener, started.get("runID").and_then(Value::as_str))
-    {
-        lock(&session.listeners).insert(run_id.to_owned(), listener);
+    if let Some(id) = test_run_id {
+        params["testRunID"] = json!(id);
     }
-    Ok(Value::Null)
+    let started = host
+        .request(RUN_START_METHOD, params)
+        .map_err(|error| failure(RUN_HOST_REJECTED, error.message().to_owned()))?;
+    started
+        .get("runID")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .ok_or_else(|| failure(RUN_HOST_REJECTED, "The host returned no run ID."))
 }
 
 // Refuse launching stale bytecode when JDT reports compiler errors.
@@ -923,13 +1000,13 @@ fn require_successful_build(build: &Value) -> Result<(), FunctionError> {
             return Err(failure(
                 RUN_BUILD_FAILED,
                 "The workspace build failed or was cancelled.",
-            ))
+            ));
         }
         None => {
             return Err(failure(
                 RUN_LANGUAGE_SERVER_FAILED,
                 "The build answered without a result code.",
-            ))
+            ));
         }
     }
     Ok(())
@@ -943,6 +1020,27 @@ struct Process {
 }
 
 /// Adapts Java arguments to the host's temporary-file contract.
+fn prepared_arguments(
+    process: &mut Process,
+    root: &Path,
+    debug_port: Option<u16>,
+) -> Result<(Vec<String>, Vec<Value>), FunctionError> {
+    process.arguments = with_utf8_encoding(std::mem::take(&mut process.arguments));
+    if let Some(port) = debug_port {
+        // The agent goes first so it applies before any other VM argument;
+        // Spring DevTools restarts would detach the debugger, so they are off.
+        let mut arguments = vec![
+            format!(
+                "-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=localhost:{port}"
+            ),
+            "-Dspring.devtools.restart.enabled=false".to_owned(),
+        ];
+        arguments.append(&mut process.arguments);
+        process.arguments = arguments;
+    }
+    run_arguments(process, root, cfg!(windows))
+}
+
 fn run_arguments(
     process: &Process,
     root: &Path,
@@ -1063,8 +1161,13 @@ fn main_process(
             })
             .unwrap_or_default()
     };
-    let module_paths = paths(0);
-    let class_paths = paths(1);
+    let mut module_paths = paths(0);
+    let mut class_paths = paths(1);
+    lithe_java_domain::execution::complete_module_path(
+        main_class,
+        &mut module_paths,
+        &mut class_paths,
+    );
     if module_paths.is_empty() && class_paths.is_empty() {
         return Err(failure(
             RUN_LANGUAGE_SERVER_FAILED,
@@ -1074,11 +1177,29 @@ fn main_process(
     let mut arguments = Vec::new();
     if !module_paths.is_empty() {
         arguments.push("--module-path".to_owned());
+        // The Windows Java launcher can replace non-ANSI characters with
+        // question marks. Resolve project outputs from the launch directory.
+        if cfg!(windows) {
+            for entry in &mut module_paths {
+                if let Ok(relative) = Path::new(entry).strip_prefix(root) {
+                    *entry = if relative.as_os_str().is_empty() {
+                        ".".to_owned()
+                    } else {
+                        relative.to_string_lossy().into_owned()
+                    };
+                }
+            }
+        }
         arguments.push(module_paths.join(PATH_SEPARATOR));
     }
     if !class_paths.is_empty() {
         arguments.push("-cp".to_owned());
         arguments.push(class_paths.join(PATH_SEPARATOR));
+    }
+    // JDT reports a JPMS entry as module/binary.name. Without --module
+    // the VM treats the slash as a package separator and fails to load it.
+    if main_class.contains('/') {
+        arguments.push("--module".to_owned());
     }
     arguments.push(main_class.to_owned());
     Ok(Process {
@@ -1087,30 +1208,22 @@ fn main_process(
     })
 }
 
-/// Plans a test launch with JDT LS and opens the result port the runner
-/// reports to. The listener runs until the host reports the run's exit.
+/// Run only the verified JDT selection with the currently open report port.
 fn test_process(
-    session: &RunSession,
     host: &Host,
     reference: &WorkspaceContext,
     root: &Path,
     target: &Target,
-) -> Result<(Process, Arc<ResultListener>), FunctionError> {
+    items: &[JavaTestItem],
+    port: u16,
+) -> Result<Process, FunctionError> {
     let file_path = root.join(&target.path);
     let file_name = file_path
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let found = execute_command(
-        host,
-        reference,
-        java_test_items_command(&file_uri(&file_path)?),
-        LAUNCH_REQUEST_TIMEOUT_MILLISECONDS,
-    )
-    .map_err(language_server_failed)?;
-    let items = launch_test_items(&found)?;
     let plan =
-        jdt_test_items::plan_debug_launch(&items, &file_name, target.test_identifier.as_deref())
+        jdt_test_items::plan_debug_launch(items, &file_name, target.test_identifier.as_deref())
             .map_err(|error| failure(RUN_NO_TESTS, error.message))?;
     build_workspace(
         host,
@@ -1138,21 +1251,13 @@ fn test_process(
     )
     .map_err(|error| failure(RUN_LANGUAGE_SERVER_FAILED, error.message))?;
     let working_directory = relative_working_directory(root, &debug_target.working_directory)?;
-    let listener = ResultListener::start(
-        session.handle.host(),
-        reference.clone(),
-        target.label.clone(),
-    )?;
-    let launch = java_test_process_launch(debug_target.launch_request(listener.port))
+    let launch = java_test_process_launch(debug_target.launch_request(port))
         .map_err(|error| failure(RUN_INVALID_PARAMS, error.message))?;
     let arguments = process_launch_arguments(&launch);
-    Ok((
-        Process {
-            arguments,
-            working_directory,
-        },
-        listener,
-    ))
+    Ok(Process {
+        arguments,
+        working_directory,
+    })
 }
 
 /// JDT's wire ranges and string-valued levels must pass through the same
@@ -1226,175 +1331,6 @@ fn relative_working_directory(
         return Err(invalid_target());
     }
     Ok(relative)
-}
-
-/// Counts the results the Eclipse JUnit runner streams to the result port
-/// and shows them when the runner disconnects.
-struct ResultListener {
-    port: u16,
-    stop: Arc<AtomicBool>,
-}
-
-/// Counts of one test run as the Eclipse runner reports them.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-struct ResultCounts {
-    started: u64,
-    failed: u64,
-    errors: u64,
-    ignored: u64,
-}
-
-impl ResultCounts {
-    /// Applies one line of the runner's protocol: `%TESTS` starts a test,
-    /// `%FAILED` and `%ERROR` record its outcome. An ignored test starts with
-    /// `@Ignore:` in its name.
-    fn apply(&mut self, line: &str) {
-        if let Some(rest) = line.strip_prefix("%TESTS") {
-            self.started += 1;
-            if rest.contains("@Ignore:") || rest.contains("@AssumptionFailure:") {
-                self.ignored += 1;
-            }
-        } else if line.starts_with("%FAILED") {
-            self.failed += 1;
-        } else if line.starts_with("%ERROR") {
-            self.errors += 1;
-        }
-    }
-
-    fn passed(&self) -> u64 {
-        self.started
-            .saturating_sub(self.failed)
-            .saturating_sub(self.errors)
-            .saturating_sub(self.ignored)
-    }
-
-    fn summary(&self, name: &str) -> String {
-        let mut parts = vec![format!("{} passed", self.passed())];
-        if self.failed > 0 {
-            parts.push(format!("{} failed", self.failed));
-        }
-        if self.errors > 0 {
-            parts.push(format!("{} errors", self.errors));
-        }
-        if self.ignored > 0 {
-            parts.push(format!("{} skipped", self.ignored));
-        }
-        format!("{name}: {}", parts.join(", "))
-    }
-
-    fn is_success(&self) -> bool {
-        self.failed == 0 && self.errors == 0
-    }
-}
-
-impl ResultListener {
-    fn start(
-        host: Host,
-        reference: WorkspaceContext,
-        name: String,
-    ) -> Result<Arc<Self>, FunctionError> {
-        let listener = TcpListener::bind(("127.0.0.1", 0))
-            .and_then(|listener| listener.set_nonblocking(true).map(|()| listener))
-            .map_err(|error| failure(RUN_PORT_UNAVAILABLE, error.to_string()))?;
-        let port = listener
-            .local_addr()
-            .map_err(|error| failure(RUN_PORT_UNAVAILABLE, error.to_string()))?
-            .port();
-        let stop = Arc::new(AtomicBool::new(false));
-        let result = Arc::new(Self {
-            port,
-            stop: Arc::clone(&stop),
-        });
-        thread::Builder::new()
-            .name(format!("java-test-results-{port}"))
-            .spawn(move || serve(listener, stop, host, reference, name))
-            .map_err(|error| failure(RUN_PORT_UNAVAILABLE, error.to_string()))?;
-        Ok(result)
-    }
-
-    fn stop(&self) {
-        self.stop.store(true, Ordering::SeqCst);
-    }
-}
-
-/// Waits for the runner, reads its protocol until it disconnects or the run
-/// stops, then shows the summary.
-fn serve(
-    listener: TcpListener,
-    stop: Arc<AtomicBool>,
-    host: Host,
-    reference: WorkspaceContext,
-    name: String,
-) {
-    let started = Instant::now();
-    let stream = loop {
-        if stop.load(Ordering::SeqCst) || started.elapsed() > RESULT_CONNECTION_TIMEOUT {
-            return;
-        }
-        match listener.accept() {
-            Ok((stream, _)) => break stream,
-            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                thread::sleep(RESULT_POLL_INTERVAL);
-            }
-            Err(_) => return,
-        }
-    };
-    if stream.set_nonblocking(false).is_err()
-        || stream.set_read_timeout(Some(RESULT_POLL_INTERVAL)).is_err()
-    {
-        return;
-    }
-    let mut counts = ResultCounts::default();
-    let mut saw_protocol = false;
-    let mut reader = BufReader::new(stream);
-    let mut line = String::new();
-    loop {
-        if stop.load(Ordering::SeqCst) {
-            break;
-        }
-        line.clear();
-        match reader.read_line(&mut line) {
-            Ok(0) => break,
-            Ok(_) => {
-                if line.starts_with('%') {
-                    saw_protocol = true;
-                    counts.apply(line.trim_end());
-                }
-            }
-            Err(error)
-                if matches!(
-                    error.kind(),
-                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
-                ) => {}
-            Err(_) => break,
-        }
-    }
-    // The TestNG runner speaks another protocol; its results are in the
-    // run's output, so only the end is reported.
-    let text = if saw_protocol {
-        counts.summary(&name)
-    } else {
-        format!("{name}: finished")
-    };
-    let params = json!({"text": text});
-    let shown = if saw_protocol && !counts.is_success() {
-        host.window().show_warning(&reference, params)
-    } else {
-        host.window().show_information(&reference, params)
-    };
-    if shown.is_err() {
-        // The message is the only thing that failed; the counts were seen.
-        let _ = host_diagnostics_degraded(&host, RUN_RESULT_SUMMARY_FAILED);
-    }
-}
-
-/// Reports a category of the notification operation through the host
-/// connection the listener holds. The listener has no backend handle; the
-/// report goes through the SDK's own degraded channel when it is reachable.
-fn host_diagnostics_degraded(_host: &Host, _code: &str) -> Result<(), SdkError> {
-    // TODO(sdk): `Host` exposes no diagnostics; the summary failure is lost
-    // until the SDK offers them off the backend handle on a thread.
-    Ok(())
 }
 
 /// Runs one JDT LS command through the host and answers its `result`.
@@ -1568,7 +1504,7 @@ fn action_progress_notification(params: &Value) -> Option<(&str, bool)> {
     Some((id, params.pointer("/params/complete")?.as_bool()?))
 }
 
-fn action_refresh_context(params: &Value) -> Option<String> {
+pub(crate) fn action_refresh_context(params: &Value) -> Option<String> {
     if params.get("serverID").and_then(Value::as_str) != Some(SERVER_ID) {
         return None;
     }
@@ -1908,13 +1844,36 @@ mod tests {
             test_item_id: None,
             status: JavaRunMarkerStatus::None,
         };
-        let action = action(0, &marker, "src/main/java/com/example/App.java", true);
+        let path = "src/main/java/com/example/App.java";
+        let project_action =
+            |locale| action(0, &marker, path, true, ActionLabels::for_locale(locale));
+        let action = project_action(None);
+        assert_eq!(action["title"], "Run 'App.main()'");
+        assert_eq!(action["alternatives"][0]["title"], "Debug 'App.main()'");
+        for locale in ["en-US", "", "de", "zho"] {
+            assert_eq!(project_action(Some(locale)), action);
+        }
+        for locale in ["zh", "zh-Hans", "ZH-cn", "zh_TW"] {
+            let localized = project_action(Some(locale));
+            assert_eq!(localized["title"], "运行 'App.main()'");
+            assert_eq!(localized["alternatives"][0]["title"], "调试 'App.main()'");
+            assert_eq!(localized["invoke"], action["invoke"]);
+            assert_eq!(
+                localized["alternatives"][0]["invoke"],
+                action["alternatives"][0]["invoke"]
+            );
+        }
         assert_eq!(action["id"], "a0");
         assert_eq!(action["range"]["start"]["line"], 5);
         assert_eq!(action["icon"], "run");
         assert_eq!(action["invoke"]["functionID"], RUN_ACTION_FUNCTION_ID);
         assert_eq!(action["invoke"]["params"]["mode"], "run");
         assert_eq!(action["invoke"]["params"]["mainClass"], "com.example.App");
+        let normal = Target::from_value(&action["invoke"]["params"]).unwrap();
+        let debug = Target::from_value(&action["alternatives"][0]["invoke"]["params"]).unwrap();
+        assert_eq!(normal.rerun()["alternateData"], debug.to_value());
+        assert_eq!(debug.rerun()["alternateData"], normal.to_value());
+        assert_eq!(debug.rerun()["data"], debug.to_value());
         assert_eq!(action["alternatives"][0]["icon"], "debug");
         assert_eq!(
             action["alternatives"][0]["invoke"]["params"]["mode"],
@@ -1940,19 +1899,27 @@ mod tests {
             test_item_id: Some("class-item".into()),
             status: JavaRunMarkerStatus::None,
         };
-        let class = action(0, &marker, "src/test/java/example/ExampleTest.java", false);
+        let labels = ActionLabels::for_locale(Some("zh-Hans"));
+        let path = "src/test/java/example/ExampleTest.java";
+        let class = action(0, &marker, path, false, labels);
+        assert_eq!(class["title"], "运行 'ExampleTest'");
         assert_eq!(class["icon"], "run-all");
         assert_eq!(class["invoke"]["params"]["testIdentifier"], "class-item");
-        let mixed = action(0, &marker, "src/test/java/example/ExampleTest.java", true);
+        let mixed = action(0, &marker, path, true, labels);
         assert_eq!(
             mixed["icon"], "test",
             "a class test must not displace main in the toolbar"
         );
         marker.kind = JavaRunMarkerKind::TestMethod;
+        marker.label = "ExampleTest.testOne".into();
         marker.test_method = Some("testOne".into());
         marker.test_item_id = Some("method-item".into());
-        let method = action(1, &marker, "src/test/java/example/ExampleTest.java", false);
+        let method = action(1, &marker, path, false, labels);
         assert_eq!(method["icon"], "test");
+        assert_eq!(
+            method["alternatives"][0]["title"],
+            "调试 'ExampleTest.testOne'"
+        );
         assert_eq!(method["invoke"]["params"]["testIdentifier"], "method-item");
     }
 
@@ -2026,32 +1993,6 @@ mod tests {
         )
         .expect_err("non-transient failure should surface when nothing succeeded");
         assert!(!err.to_string().is_empty());
-    }
-
-    #[test]
-    fn result_counts_follow_the_eclipse_runner_protocol() {
-        let mut counts = ResultCounts::default();
-        for line in [
-            "%TESTC  3 v2",
-            "%TESTS  1,creates(OrderTest)",
-            "%TESTE  1,creates(OrderTest)",
-            "%TESTS  2,fails(OrderTest)",
-            "%FAILED 2,fails(OrderTest)",
-            "%TESTE  2,fails(OrderTest)",
-            "%TESTS  3,@Ignore: skipped(OrderTest)",
-            "%TESTE  3,@Ignore: skipped(OrderTest)",
-            "%RUNTIME120",
-        ] {
-            counts.apply(line);
-        }
-        assert_eq!(counts.passed(), 1);
-        assert_eq!(counts.failed, 1);
-        assert_eq!(counts.ignored, 1);
-        assert!(!counts.is_success());
-        assert_eq!(
-            counts.summary("OrderTest"),
-            "OrderTest: 1 passed, 1 failed, 1 skipped"
-        );
     }
 
     #[test]

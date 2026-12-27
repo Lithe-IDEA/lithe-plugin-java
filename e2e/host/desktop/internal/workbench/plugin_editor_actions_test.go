@@ -43,9 +43,12 @@ func TestPluginEditorActions(t *testing.T) {
 	t.Cleanup(func() {
 		cleanup, stop := context.WithTimeout(context.Background(), 12*time.Second)
 		defer stop()
-		check(client.StopPluginBackend(cleanup, id))
+		_, stopErr := client.StopPluginBackend(cleanup, id, 3000)
+		check(stopErr)
 		for cleanup.Err() == nil {
-			if err := client.DestroyPluginBackend(cleanup, id); err == nil {
+			receipt, destroyErr := client.DestroyPluginBackend(cleanup, id)
+			check(destroyErr)
+			if receipt.Destroyed {
 				return
 			}
 			_, err := client.WaitBackendEvents(cleanup, id, 250)

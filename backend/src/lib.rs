@@ -52,10 +52,12 @@
 pub mod class_content;
 pub mod jdtls;
 pub mod launch;
+mod libraries;
 pub mod library_settings;
 pub mod managed_runtimes;
 pub mod module_structure;
 pub mod navigation;
+mod new_item;
 pub mod plugin_functions;
 pub mod project_model;
 pub mod project_settings;
@@ -68,7 +70,8 @@ pub mod web_facet;
 use crate::launch::LAUNCH_FUNCTION_ID;
 use crate::run::{
     RunSession, COLLECT_FUNCTION_ID, LANGUAGE_SERVER_NOTIFICATION, RERUN_FUNCTION_ID,
-    RUN_ACTION_FUNCTION_ID, RUN_DID_EXIT_NOTIFICATION,
+    RUN_ACTION_FUNCTION_ID, RUN_DID_EXIT_NOTIFICATION, TEST_FINISHED_FUNCTION_ID,
+    TEST_RUNNER_FUNCTION_ID,
 };
 use crate::settings_session::{
     HostServices, SettingsSession, LANGUAGE_SERVER_STATE_NOTIFICATION, SETTINGS_CHANGED_FUNCTION_ID,
@@ -107,6 +110,9 @@ pub const KEY_OPERATIONS: &[&str] = &[
     LAUNCH_FUNCTION_ID,
     navigation::INVOKE_FUNCTION_ID,
     RERUN_FUNCTION_ID,
+    run::application::PLAN,
+    TEST_RUNNER_FUNCTION_ID,
+    TEST_FINISHED_FUNCTION_ID,
     RUN_ACTION_FUNCTION_ID,
     SETTINGS_CHANGED_FUNCTION_ID,
     "runConfig.selectJava",
@@ -144,6 +150,15 @@ pub fn backend() -> Result<Backend, SdkError> {
     let session = Arc::new(SettingsSession::new(Arc::new(HostServices::new(
         backend.handle(),
     ))));
+    let libraries = Arc::new(libraries::LibraryViews::new(
+        backend.handle(),
+        Arc::clone(&session),
+    ));
+    backend.function(libraries::FUNCTION, {
+        let views = Arc::clone(&libraries);
+        move |params, context| views.handle(params, context)
+    })?;
+    backend.suppress_success_diagnostics(libraries::FUNCTION)?;
     let content_session = Arc::new(class_content::ClassContentSession::new(backend.handle()));
     backend.function(class_content::CONTENT_FUNCTION, {
         let session = Arc::clone(&session);
@@ -219,6 +234,13 @@ pub fn backend() -> Result<Backend, SdkError> {
                 .degraded(NOTIFICATION_OPERATION, code, Some(count));
         })
     };
+    backend.on_initialize({
+        let run_session = Arc::clone(&run_session);
+        move |initialize| {
+            run_session.set_locale(initialize.params()["locale"].as_str());
+            Ok(())
+        }
+    });
     // Each registration can issue host requests as soon as the SDK is ready.
     // A slow run binding must not delay navigation, or vice versa.
     backend.on_ready({
@@ -264,6 +286,7 @@ pub fn backend() -> Result<Backend, SdkError> {
         move |params| {
             run_session.did_receive_notification(&params, &*report);
             nav_session.did_receive_notification(&params, &*report);
+            libraries.model_changed(&params, &*report);
             Ok(())
         }
     })?;
@@ -281,9 +304,20 @@ pub fn backend() -> Result<Backend, SdkError> {
         let nav_session = Arc::clone(&nav_session);
         move |params, context| navigation::invoke_action_function(&nav_session, params, context)
     })?;
+    backend.function(run::application::TARGETS, run::application::targets)?;
+    backend.suppress_success_diagnostics(run::application::TARGETS)?;
+    backend.function(run::application::PLAN, run::application::plan)?;
     backend.function(RUN_ACTION_FUNCTION_ID, {
         let run_session = Arc::clone(&run_session);
         move |params, context| run::run_action_function(&run_session, params, context)
+    })?;
+    backend.function(TEST_RUNNER_FUNCTION_ID, {
+        let run_session = Arc::clone(&run_session);
+        move |params, context| run::test_runner_function(&run_session, params, context)
+    })?;
+    backend.function(TEST_FINISHED_FUNCTION_ID, {
+        let run_session = Arc::clone(&run_session);
+        move |params, context| run::test_finished_function(&run_session, params, context)
     })?;
     backend.function(RERUN_FUNCTION_ID, {
         let run_session = Arc::clone(&run_session);
@@ -298,6 +332,24 @@ pub fn backend() -> Result<Backend, SdkError> {
         })?;
         backend.suppress_success_diagnostics(function)?;
     }
+    backend.function("java.initializrOptions", |params, context| {
+        context.check_cancelled()?;
+        let invalid = || {
+            PluginError::new(
+                "java.initializr.invalidCatalog",
+                "Expected Spring Initializr v2 metadata with compatible dependency ranges.",
+            )
+        };
+        if context.caller().is_some() {
+            return Err(invalid().into());
+        }
+        lithe_java_domain::languages::initializr_choices(&params["metadata"])
+            .ok_or_else(|| invalid().into())
+    })?;
+    let item_session = Arc::clone(&session);
+    backend.function(new_item::FUNCTION, move |params, context| {
+        new_item::propose(&item_session, params, context)
+    })?;
     let view_session = Arc::clone(&session);
     backend.function("compiler.prepareSettings", move |params, context| {
         projects.edit(params, context, &session)
@@ -517,6 +569,9 @@ mod tests {
                 COLLECT_FUNCTION_ID,
                 RUN_ACTION_FUNCTION_ID,
                 RERUN_FUNCTION_ID,
+                run::application::PLAN,
+                TEST_RUNNER_FUNCTION_ID,
+                TEST_FINISHED_FUNCTION_ID,
                 navigation::COLLECT_FUNCTION_ID,
                 navigation::INVOKE_FUNCTION_ID,
             ])
