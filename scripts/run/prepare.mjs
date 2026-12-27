@@ -21,7 +21,7 @@ function download(url,sha){
  if(existsSync(path)&&hash(path)===sha)return path;
  const partial=`${path}.${process.pid}.partial`;
  try{
-  tool('curl',['--fail','--silent','--show-error','--location','--proto','=https','--proto-redir','=https','--connect-timeout','20','--max-time','160','--output',partial,url]);
+  tool('curl',['--fail','--silent','--show-error','--location','--proto','=https','--proto-redir','=https','--connect-timeout','20','--max-time','160','--retry','2','--retry-max-time','15','--output',partial,url]);
   assert.equal(hash(partial),sha,`Checksum: ${url}`);renameSync(partial,path);return path;
  }finally{rmSync(partial,{force:true});}
 }
