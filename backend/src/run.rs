@@ -68,7 +68,6 @@ use std::io::{Cursor, Write};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::thread;
 use std::time::Duration;
 
 /// Function the host calls to collect the actions of one `.java` document.
