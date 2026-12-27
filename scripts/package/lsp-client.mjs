@@ -1,6 +1,17 @@
 // Bounded integration-test client. Each child owns a process group; cleanup
 // runs after success, protocol failure, and request timeout.
 import {spawn,execFileSync} from 'node:child_process';
+class RequestTimeout extends Error {}
+
+// Match the host's typed timeout so the backend can retry discovery while JDT
+// initializes. Other rejections must still fail the integration scenario.
+export function hostRequestError(method,error){
+ if(method==='lithe/host/languageServer/request' && error instanceof RequestTimeout){
+  return {code:-32015,message:'Language server request timed out',data:{code:'plugin.host.timeout'}};
+ }
+ return {code:-32603,message:error.message};
+}
+
 export class Client {
  constructor(executable,args=[],options={}){
   this.hostRequests=options.hostRequests??{};this.notifications=options.notifications??(()=>{});const {hostRequests,notifications,...spawnOptions}=options;
@@ -20,7 +31,7 @@ export class Client {
      const message=JSON.parse(this.buffer.subarray(end+4,end+4+length));this.buffer=this.buffer.subarray(end+4+length);
      if(message.method && message.id!==undefined){
       const handler=this.hostRequests[message.method];
-      if(handler){Promise.resolve().then(()=>handler(message.params)).then(result=>this.send({id:message.id,result}),error=>this.send({id:message.id,error:{code:-32603,message:error.message}}));}
+      if(handler){Promise.resolve().then(()=>handler(message.params)).then(result=>this.send({id:message.id,result}),error=>this.send({id:message.id,error:hostRequestError(message.method,error)}));}
       else{const result=message.method==='workspace/configuration'?(message.params?.items??[]).map(()=>({})):null;this.send({id:message.id,result});}
      }else if(message.method){this.notifications(message.method,message.params);}
      else if(message.id!==undefined){const item=this.pending.get(message.id);if(item){this.pending.delete(message.id);clearTimeout(item.timer);message.error?item.reject(Error(JSON.stringify(message.error))):item.resolve(message.result);}}
@@ -34,7 +45,7 @@ export class Client {
  request(method,params,timeout=60000){
   if(this.failure)return Promise.reject(this.failure);
   const id=this.next++;return new Promise((resolve,reject)=>{
-   const timer=setTimeout(()=>{this.pending.delete(id);reject(Error(`${method} timed out: ${this.stderr}`));},timeout);
+   const timer=setTimeout(()=>{this.pending.delete(id);reject(new RequestTimeout(`${method} timed out: ${this.stderr}`));},timeout);
    this.pending.set(id,{resolve,reject,timer});this.send({id,method,params});
   });
  }
