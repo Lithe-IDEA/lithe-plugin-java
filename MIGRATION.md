@@ -443,9 +443,10 @@ Java 的清单现在这样声明（以已合入的契约 README 为准）：
   调试时在最前面加 `-agentlib:jdwp=…,address=localhost:<port>` 与 `-Dspring.devtools.restart.enabled=false`，并在 `debug`
   字段给出 `{configurationType: "java", target: {kind: "connection", port}}`，宿主用清单的 `java` 调试适配器接上。
   `rerun` 指向 `java.rerun`，数据就是动作参数。
-- **测试结果**：后端对每次测试启动在 127.0.0.1 开一个端口交给 Eclipse JUnit 运行器（`-port`），监听线程按 `%TESTS`/`%FAILED`/
-  `%ERROR` 计数，运行器断开后用 `window/showInformation`（有失败用 `showWarning`）显示 `<名称>: N passed, N failed…`；
-  宿主发 `run/didExit` 后停止。摘要文案是英文，等插件后端能用宿主 i18n（API-37）。
+- **保存应用程序配置** 通过顶层 `runConfigurationTypes` 注册，独立于构建系统。`java.mainClasses` 请求 JDT 的 `vscode.java.resolveMainClass`，在返回的源码位置中筛选工作区内的入口。普通目录使用 JDT 内部工程，工程目录可能位于数据目录中。`java.planApplication` 每次重新验证入口，用实际工程名查询构建结果和类路径。插件只返回进程参数和临时文件，宿主解析运行时版本、工作目录、环境和程序参数并管理进程与调试器。
+- **测试结果** 由 `tests/start` 打开宿主测试窗口。`java.testRunner` 启动带 `testRunID` 的受管子进程，监听回环端口的 Eclipse JUnit 行协议和 TestNG JSON 消息。
+  `run/didExit` 与报告都到达后才返回 `litheTestResults`。`java.testFinished` 分页读取同一次运行的合并结果，按工作区代次和文件刷新已打开文档的测试图标。
+  重跑会在原选择范围内重新查找当前测试项。重载方法无法唯一匹配时拒绝执行。停止测试、取消调试和关闭工作区时，宿主负责终止子进程。
 - **输出链接**（`outputLinkMatchers` 1）：清单的 `stack-frame` 匹配器捕获 `at pkg.Class.method(Class.java:12)`，
   点击调 `java.resolveOutputLink`，后端用 `workspace/findFiles`（权限 `workspace.search`）按文件名查找，
   优先包目录匹配的文件，回答 `{uri, range}`。
@@ -453,7 +454,7 @@ Java 的清单现在这样声明（以已合入的契约 README 为准）：
   与默认步进过滤 `$JDK`、`$Libraries` 写进清单的 `features`/`defaults`，主仓库不再按适配器 ID 特判。
 - 清单改动：`requires.serverProcess: 4` + `requiresTools: ["java"]`、`requires.debugAdapters: 3`、
   `requires.outputLinkMatchers: 1`；`languageServers[].commands` 白名单加入上面五个 `vscode.java.*` 命令；权限加入
-  `documents.read`、`editor.actions`、`run.start`、`debug.start`、`window.messages`、`workspace.search`。
+  `documents.read`、`editor.actions`、`run.start`、`debug.start`、`tests.start`、`workspace.search`。
 
 ## 6. `TODO(host-api)` 清单
 
@@ -494,8 +495,7 @@ Java 的清单现在这样声明（以已合入的契约 README 为准）：
 - `dj/testing/result_channel.rs`：后端自己在回环地址上监听 JUnit 运行器的结果端口（`backend/src/run.rs` 的结果监听器），
   不再需要宿主提供回环通道。
 - `dj/testing/jdt_test_items.rs`（`build_test_selectors`）：选择器由构建插件运行，见第 5.6 节（与 API-35 并列）。
-- 未做：`execution/launch_command.rs` 的 argfile 规划没有接到 `run/start`（命令行按 JDT LS 给的长度原样传递）；
-  TestNG 运行器的结果协议不解析，只报“已结束”。
+- 未做：`execution/launch_command.rs` 的 argfile 规划没有接到 `run/start`（命令行按 JDT LS 给的长度原样传递）。
 
 ### API-33 项目模板
 
@@ -669,7 +669,7 @@ Java 一侧的中转已经实现并在清单里声明（第 5 节、第 5.7 节�
 
 - 阶段 J2：语言服务器由后端启动（第 5.8 节），设置中转（API-25 / API-35）与运行/调试/测试（第 5.9 节）都在后端实现。
   仍未接：`java.configuration.runtimes` 只含 `tools.java` 这一个默认运行时，列出全机 JDK 等 API-23 `toolchains.list`；
-  argfile 规划（`execution/launch_command.rs`）没有接到 `run/start`；TestNG 结果协议不解析；双向继承/实现导航标记已接入 `editor/registerActions`（`backend/src/navigation.rs`，配合 JDT LS `textDocument/implementation`、`textDocument/definition`、`java/findLinks` 与 4 枚语义图标）；CodeLens 其余入口仍待接通；测试结果摘要是英文（等 API-37）；三个会话命令仍只回答 `NotSupported`。
+  argfile 规划（`execution/launch_command.rs`）没有接到 `run/start`；双向继承/实现导航标记已接入 `editor/registerActions`（`backend/src/navigation.rs`，配合 JDT LS `textDocument/implementation`、`textDocument/definition`、`java/findLinks` 与 4 枚语义图标）；CodeLens 其余入口仍待接通；测试结果摘要是英文（等 API-37）；三个会话命令仍只回答 `NotSupported`。
 - 运行/调试/测试的接管只由后端单元测试和 Core 清单校验验证，还要对着真实宿主（主仓库 Java 拆分分支）跑通：
   打开 Java 工程后出现行内 Run/Debug 标记、点击能启动并在 Run 窗口看到输出、调试能在断点停下、JUnit 测试结束后弹出摘要、
   堆栈行可点击跳转。

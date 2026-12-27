@@ -890,6 +890,8 @@ pub fn resolve_launch_function(
             &request.model_options,
         )?;
         report_model(&model, &report);
+        context.check_cancelled()?;
+        model.publish_directory_marks(context);
         answer["workspaceConfiguration"] = configuration.clone();
         answer["initializationOptions"]["settings"] = configuration;
     }

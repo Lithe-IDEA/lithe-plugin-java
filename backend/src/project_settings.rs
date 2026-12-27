@@ -71,7 +71,7 @@ fn read(path: &Path) -> Result<(Vec<u8>, String), FunctionError> {
     let revision = digest(&bytes);
     Ok((bytes, revision))
 }
-fn root(context: &Context) -> Result<PathBuf, FunctionError> {
+pub(crate) fn root(context: &Context) -> Result<PathBuf, FunctionError> {
     let workspace = context.workspace_context().ok_or_else(fail)?;
     let response = context
         .host()
@@ -84,7 +84,7 @@ fn root(context: &Context) -> Result<PathBuf, FunctionError> {
 fn command(context: &Context, name: &str, args: Value) -> Result<Value, FunctionError> {
     command_with_timeout(context, name, args, JDT_COMMAND_TIMEOUT_MS)
 }
-fn command_with_timeout(
+pub(crate) fn command_with_timeout(
     context: &Context,
     name: &str,
     args: Value,
@@ -208,10 +208,12 @@ impl ProjectSettings {
             let workspace = context.workspace_context().ok_or_else(fail)?;
             let options = session.model_options(workspace.context_id());
             let explicit = Explicit::from_document(&native_json(&read(&root.join(SETTINGS))?.0)?);
-            Some((
-                project_model::detect(&root, &options, &Environment::current()),
-                explicit,
-            ))
+            let mut detected = project_model::detect(&root, &options, &Environment::current());
+            if params["operation"] == "readAfterSave" {
+                detected.mark_explicit(&explicit);
+                detected.publish_directory_marks(context);
+            }
+            Some((detected, explicit))
         } else {
             None
         };
@@ -834,7 +836,8 @@ pub fn native_settings(
     }
     let (bytes, _) = read(&root.join(SETTINGS))?;
     let explicit = Explicit::from_document(&native_json(&bytes)?);
-    let model = project_model::detect(root, options, &Environment::current());
+    let mut model = project_model::detect(root, options, &Environment::current());
+    model.mark_explicit(&explicit);
     let overlay = project_model::overlay(root, &model, &explicit);
     for section in ["project", "lithe"] {
         if overlay

@@ -130,10 +130,10 @@ fn every_file_the_manifest_ships_from_the_repository_exists() {
             }
         }
     }
-    // Java (two icons, three plain templates) and Spring Boot (two icons);
-    // the Maven and Gradle templates belong to their build plugins.
+    // Plain Java, Spring Boot and JavaFX ship icons and the local template
+    // trees. Plain Maven and Gradle project types belong to their build plugins.
     assert!(
-        checked >= 7,
+        checked >= 15,
         "expected icons and templates, checked {checked}"
     );
 }

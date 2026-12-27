@@ -1018,6 +1018,7 @@ mod tests {
             descriptor: Some(".idea/modules.xml".into()),
             idea_modules: 2,
             idea_module_details: Vec::new(),
+            directory_roles: Default::default(),
             eclipse_projects: 0,
             libraries: vec![Detected {
                 pattern: "web/WEB-INF/lib/*.jar".into(),

@@ -99,7 +99,7 @@ async function scenario(name,report){
   const folders=[{rootID:'root',name:'workspace',path:root,uri:pathToFileURL(root).href}];
   let blockedRequests;
   const hostRequests={
-   'lithe/host/workspace/getContext':()=>({context,...context,folders}),
+   'lithe/host/workspace/getContext':()=>({context,...context,folders,authority:{kind:'local'}}),
    'lithe/host/workspace/getFolders':()=>({folders}),
    'lithe/host/functions/providers':()=>({providers:[]}),
    'lithe/host/languageServer/request':async p=>{
@@ -148,6 +148,14 @@ async function scenario(name,report){
    if(fixture.sourcePath)await until(()=>execute('java.project.getSettings',[projectUri,['org.eclipse.jdt.ls.core.sourcePaths']]),value=>(value['org.eclipse.jdt.ls.core.sourcePaths']??[]).some(path=>samePath(path,join(root,fixture.sourcePath))),'JDT source paths');
    if(fixture.classFolders)await until(()=>execute('java.project.getClasspaths',[projectUri,'{"scope":"test"}']),value=>fixture.classFolders.every(folder=>value.classpaths.some(path=>samePath(path,folder))),'JDT class folders');
    await compiles();
+  });
+  await step('Application lists launchable classes before the first editor opens',async()=>{
+   const {targets}=await invoke('java.mainClasses',{});
+   const entry=targets.find(row=>row.values.mainClass==='demo.Hello');
+   assert.ok(entry,JSON.stringify(targets));
+   if(fixture.sourcePath)assert.equal(entry.values.module,'workspace');
+   const plan=await invoke('java.planApplication',{values:entry.values});
+   assert.equal(plan.arguments.at(-1),'demo.Hello');
   });
   if(fixture.classFolders)await step('JDT completes and navigates to classes in both directories',async()=>{
    const uri=pathToFileURL(fixture.source).href,text=readFileSync(fixture.source,'utf8');

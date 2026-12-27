@@ -41,6 +41,9 @@ pub const BUILD_FILES: &[&str] = &[
 /// What one walk found, in walk order (breadth first, names sorted).
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Scan {
+    /// Source sets encountered during this same walk.
+    pub source_folders: Vec<PathBuf>,
+    pub plain_src: bool,
     /// Maven and Gradle build files.
     pub build_files: Vec<PathBuf>,
     /// Folders holding an Eclipse `.project`.
@@ -83,6 +86,17 @@ pub fn scan(root: &Path) -> Scan {
             };
             let path = entry.path();
             if kind.is_dir() {
+                if depth == 0 && name == "src" {
+                    found.plain_src = true;
+                }
+                if matches!(name, "java" | "resources") && super::marks::conventional_folder(&path)
+                {
+                    push(
+                        &mut found.source_folders,
+                        path.clone(),
+                        &mut found.truncated,
+                    );
+                }
                 if name == "WEB-INF" {
                     push(
                         &mut found.web_roots,
