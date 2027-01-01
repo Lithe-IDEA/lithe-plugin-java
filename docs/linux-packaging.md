@@ -2,6 +2,8 @@
 
 `node scripts/package/build-linux.mjs arm64|x64` 在对应 Linux runner 上编译 Rust 后端，校验 ELF 架构，并从固定 SHA-256 的 Lombok、Java Debug 和 Java Test 输入组装包。插件 ZIP 不含 JDT LS、JDK 或符号链接。运行环境的固定来源和校验和写入清单，由宿主在首次安装或修复时独立准备；ARM64 读取 `config_linux_arm`，x64 读取 `config_linux`。
 
+发版时在 ARM64 Ubuntu 生成两个包。x64 使用 `x86_64-linux-gnu-gcc` 编译 tree-sitter 和链接后端，`build-linux.mjs x64 <后端路径>` 在组装前验证 ELF。PR 和 main 在两个架构上分别做原生运行验证。
+
 `node scripts/package/smoke-linux.mjs <zip>` 在原生 runner 上运行解压后的 SDK 后端，用 `scripts/prepare-jdtls.sh` 准备的 JDT LS 1.61.0 和完整 JDK 25 调用两次 `java.resolveRuntimes`，检查路径复用，再把批准的 `runtimes` map 交给 `java.resolveLaunch`。真实 JDT LS 执行 initialize/shutdown；完整插件、JDT LS 和 JDK 的文件、链接目标与权限快照必须不变。状态、Equinox 配置副本和索引位于测试临时用户目录；结束时清理进程组与目录。
 
 既有 CI 的 JDK 21 可继续用于编译扩展。测试输入没有显式指定服务 Java、且 runner 没有 JDK 25 时，`prepare-test-jdk.mjs` 按同一清单 pin 在 `.artifacts/managed-jdk` 准备完整 JDK 25；这仅是构建/测试支持，不参与生产安装。配置 `LITHE_TEST_JDTLS_HOME`、`LITHE_TEST_JDTLS_JAVA` 可指定已准备的测试输入；显式服务 Java 必须为 25。项目扩展仍保留原有字节码基线，不因此修改项目 JDK。

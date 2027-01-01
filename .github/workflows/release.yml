@@ -42,38 +42,13 @@ jobs:
         run: scripts/verify-sdk-lock.sh --download
 
   windows:
-    name: Build Windows x64 backend
-    env:
-      # The plugin must run without a separately installed VC++ runtime.
-      RUSTFLAGS: -C target-feature=+crt-static
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@1.100.0
-        with:
-          targets: x86_64-pc-windows-msvc
-      - uses: Swatinem/rust-cache@v2
-      - name: Test the native Windows backend
-        run: cargo test --workspace --locked --target x86_64-pc-windows-msvc
-      - name: Build the native Windows backend
-        run: cargo build --release --locked -p lithe-java-backend --target x86_64-pc-windows-msvc
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows-backend
-          path: target/x86_64-pc-windows-msvc/release/lithe-java-backend.exe
-          if-no-files-found: error
-          retention-days: 7
+    uses: ./.github/workflows/windows.yml
 
-  release:
-    name: Publish ${{ github.ref_name }}
-    needs: [test, windows, linux]
-    runs-on: macos-26
+  # Only the Mach-O build and archive verification need Apple's tools.
+  darwin:
+    name: Package macOS ARM64 and x64
+    runs-on: macos-15-intel
     timeout-minutes: 60
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -86,10 +61,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - uses: actions/download-artifact@v4
-        with:
-          name: windows-backend
-          path: .artifacts/windows-backend
       - name: Check the tag matches plugin.json
         run: |
           set -euo pipefail
@@ -108,38 +79,46 @@ jobs:
         run: |
           set -euo pipefail
           for arch in arm64 x86_64; do
-            scripts/build-package.sh --arch "$arch"
+            package=$(scripts/build-package.sh --arch "$arch")
+            scripts/archive-package.sh --package "$package" --arch "$arch"
           done
-      - name: Verify Windows runtime dependencies
-        run: |
-          set -euo pipefail
-          /usr/bin/objdump -p .artifacts/windows-backend/lithe-java-backend.exe > "$RUNNER_TEMP/windows-imports.txt"
-          if grep -Ei 'DLL Name:.*(VCRUNTIME|MSVCP|libgcc|libstdc|libwinpthread)' "$RUNNER_TEMP/windows-imports.txt"; then
-            echo "::error::Windows backend depends on a separately installed compiler runtime"
-            exit 1
-          fi
-      - name: Assemble the Windows archive
-        run: |
-          set -euo pipefail
-          archive=$(node scripts/package/build-windows.mjs .artifacts/windows-backend/lithe-java-backend.exe)
-          mkdir -p dist
-          cp "$archive" "$archive.sha256" dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: java-darwin-packages
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Publish ${{ github.ref_name }}
+    needs: [test, windows, linux, darwin]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          pattern: java-linux-*
+          pattern: java-*
           merge-multiple: true
           path: dist
-      - name: Archive and publish
+      - name: Verify and publish all five archives
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           checksums="$RUNNER_TEMP/checksums.txt"
           : > "$checksums"
-          for arch in arm64 x86_64; do
-            scripts/archive-package.sh --package ".artifacts/package/$arch/io.github.lithe-idea.java-support" \
-              --arch "$arch" >> "$checksums"
+          for platform in darwin-arm64 darwin-x64 windows-x64 linux-arm64 linux-x64; do
+            archive="Lithe-Java-Support-${GITHUB_REF_NAME#v}-$platform.zip"
+            # The Mac sidecars contain just the digest. The others also include the filename.
+            read -r digest _ < "dist/$archive.sha256"
+            echo "$digest  $archive" >> "$checksums"
           done
+          (cd dist && sha256sum --check "$checksums")
           notes="docs/releases/$GITHUB_REF_NAME.md"
           test -s "$notes"
           cp "$notes" "$RUNNER_TEMP/notes.md"
@@ -147,38 +126,32 @@ jobs:
             echo
             echo '### SHA-256'
             echo '```'
-            sed 's#  dist/#  #' "$checksums"
-            cat dist/*windows-x64.zip.sha256 dist/*linux-*.zip.sha256
+            cat "$checksums"
             echo '```'
           } >> "$RUNNER_TEMP/notes.md"
           gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.zip.sha256 --verify-tag --draft --prerelease \
             --title "Java Support $GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
 
+  # CI exercises each archive on its target architecture with the real JDK and JDT LS.
   linux:
-    name: Build and run Linux ${{ matrix.arch }} package
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            arch: x64
-          - os: ubuntu-24.04-arm
-            arch: arm64
-    runs-on: ${{ matrix.os }}
+    name: Package Linux ARM64 and x64
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@1.100.0
+        with:
+          targets: x86_64-unknown-linux-gnu
       - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Install packaging tools
-        run: sudo apt-get update && sudo apt-get install -y zsh zip unzip
-      # The package ships no JDK; the integration tests run the tested JDT LS
-      # release on this one, as a user's JDK 21+ would.
+      - name: Install packaging tools and the x64 cross compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zsh zip unzip gcc-x86-64-linux-gnu libc6-dev-amd64-cross
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -187,16 +160,18 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .artifacts/jdtls-downloads
-          key: linux-${{ matrix.arch }}-${{ hashFiles('third_party/*/manifest.json') }}
-      - name: Test the native backend
-        run: cargo test --workspace --locked
-      - name: Build and verify the archive
-        run: node scripts/package/build-linux.mjs "${{ matrix.arch }}"
-      - name: Start the packaged backend and the user's language server
-        run: node scripts/package/smoke-linux.mjs dist/*-linux-${{ matrix.arch }}.zip
+          key: linux-arm64-${{ hashFiles('third_party/*/manifest.json') }}
+      - name: Build and verify both Linux archives
+        env:
+          CC_x86_64_unknown_linux_gnu: x86_64-linux-gnu-gcc
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: x86_64-linux-gnu-gcc
+        run: |
+          node scripts/package/build-linux.mjs arm64
+          cargo build --release --locked -p lithe-java-backend --target x86_64-unknown-linux-gnu
+          node scripts/package/build-linux.mjs x64 target/x86_64-unknown-linux-gnu/release/lithe-java-backend
       - uses: actions/upload-artifact@v4
         with:
-          name: java-linux-${{ matrix.arch }}
+          name: java-linux-packages
           path: |
             dist/*-linux-*.zip
             dist/*-linux-*.zip.sha256

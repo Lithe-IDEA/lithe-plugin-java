@@ -44,8 +44,12 @@ jobs:
       - name: Check the pinned plugin SDK release
         run: scripts/verify-sdk-lock.sh --download
 
+  windows-build:
+    uses: ./.github/workflows/windows.yml
+
   windows:
     name: Test Windows x64 backend
+    needs: windows-build
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: windows-latest
     timeout-minutes: 30
@@ -65,12 +69,18 @@ jobs:
           node-version: 22
       - name: Test the native Windows backend
         run: cargo test --workspace --locked --target x86_64-pc-windows-msvc
-      - name: Build the native backend for run integration
-        run: cargo build --locked -p lithe-java-backend --target x86_64-pc-windows-msvc
-      - name: Execute current main and an individual JUnit method
+      - uses: actions/download-artifact@v4
+        with:
+          name: java-windows-x64
+          path: dist
+      - name: Execute current main and an individual JUnit method with the shipped backend
+        shell: bash
         run: |
-          node scripts/run/actions.mjs target/x86_64-pc-windows-msvc/debug/lithe-java-backend.exe
-          node scripts/run/actions.mjs target/x86_64-pc-windows-msvc/debug/lithe-java-backend.exe --modular
+          mkdir -p .artifacts/windows
+          unzip -q dist/*-windows-x64.zip -d .artifacts/windows
+          backend=.artifacts/windows/io.github.lithe-idea.java-support/bin/lithe-java-backend.exe
+          node scripts/run/actions.mjs "$backend"
+          node scripts/run/actions.mjs "$backend" --modular
 
   package:
     name: Build and verify the macOS packages

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Assemble on macOS, using the backend built from this checkout on Windows.
+// Assemble on Linux or macOS from a Windows x64 PE built from this checkout.
 // The package carries the JDT LS extensions verified from their pins; JDT LS
 // and the JDK it runs on are the user's. Installed packages are never
 // written. Release CI supplies the backend artifact built from the same tag;
@@ -14,7 +14,7 @@ import { collectNotices, verifyNotices } from './collect-notices.mjs';
 import { buildExtensionBundles } from './project-model-bundle.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-if (process.platform !== 'darwin') throw new Error('Assemble this development package on macOS.');
+if (!['linux', 'darwin'].includes(process.platform)) throw new Error('Assemble this package on Linux or macOS.');
 const backend = process.argv[2];
 if (!backend) throw new Error('Usage: node scripts/package/build-windows.mjs <Windows x64 backend.exe>');
 const artifacts = join(root, '.artifacts');
@@ -58,7 +58,9 @@ try {
   collectNotices(packageRoot);
   verifyNotices(packageRoot);
   const target = join(artifacts, `Lithe-Java-Support-${manifest.version}-windows-x64.zip`);
-  execFileSync('/usr/bin/ditto', ['-c', '-k', '--keepParent', packageRoot, target], { timeout: 120_000 });
+  // zip updates an existing file in place. Start fresh so removed entries cannot survive.
+  await rm(target, { force: true });
+  execFileSync('zip', ['-qrXy', target, id], { cwd: staging, timeout: 120_000 });
   await writeFile(`${target}.sha256`, `${await digest(target)}  ${target.split('/').at(-1)}\n`);
   process.stdout.write(`${target}\n`);
 } finally { await rm(staging, { recursive: true, force: true }); }
