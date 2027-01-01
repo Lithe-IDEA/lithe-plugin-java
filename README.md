@@ -326,7 +326,7 @@ scripts/                         # 组装、校验、归档插件包，检查 SD
 MIGRATION.md                     # 主仓库路径到本仓库的映射、待宿主接口清单、主仓库删除清单
 ```
 
-Rust 部分需要 Rust 1.100.0 工具链和 Cargo；macOS 打包脚本需要 macOS、Node.js 22、`zsh`、`curl`、`ditto`，不需要 Xcode 或 Swift 工具链。
+Rust 部分需要 Rust 1.100.0 工具链和 Cargo；macOS 打包脚本需要 Node.js 22、JDK 21、`zsh`、`curl`、`zip` 和 `unzip`。CI 在 ARM64 Ubuntu 上通过 Zig、`cargo-zigbuild`、`rcodesign` 和 LLVM 构建、签名并校验两个 macOS 包。原生 Mac 用归档内的后端运行 JDT LS 和调试测试。
 打包脚本会用 `cargo build --release --locked -p lithe-java-backend --target <triple>` 编译后端，所以还要安装两个 Apple target：
 `rustup target add aarch64-apple-darwin x86_64-apple-darwin`（`--arch arm64` 用前者，`x86_64` 用后者，`universal` 两个都编译再用 `lipo -create` 合并）。
 

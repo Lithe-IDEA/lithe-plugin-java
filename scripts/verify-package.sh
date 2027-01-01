@@ -40,9 +40,9 @@ fail() {
 manifest="$PACKAGE/plugin.json"
 cmp -s "$manifest" "$ROOT_DIR/$PLUGIN_ID/plugin.json" ||
     fail "plugin.json differs from $PLUGIN_ID/plugin.json"
-[[ "$(/usr/bin/plutil -extract id raw -o - "$manifest")" == "$PLUGIN_ID" ]] ||
+[[ "$(node "$ROOT_DIR/scripts/package/json-value.mjs" "$manifest" id)" == "$PLUGIN_ID" ]] ||
     fail "plugin.json does not declare $PLUGIN_ID"
-[[ "$(/usr/bin/plutil -extract vendor.signatureRequirement raw -o - "$manifest")" == "none" ]] ||
+[[ "$(node "$ROOT_DIR/scripts/package/json-value.mjs" "$manifest" vendor.signatureRequirement)" == "none" ]] ||
     fail "plugin.json must declare vendor.signatureRequirement none; Lithe Store lists only packages without a publisher signature"
 [[ "${PACKAGE:A:t}" == "$PLUGIN_ID" ]] ||
     fail "the package directory must be named $PLUGIN_ID"
@@ -64,7 +64,7 @@ symlink=$(find "$PACKAGE" -type l -print -quit)
 outside_bin=$(find "$PACKAGE" -path "$PACKAGE/bin" -prune -o -type f -perm -u+x -print -quit)
 [[ -z "$outside_bin" ]] || fail "executable file outside bin/: $outside_bin"
 
-backend_path=$(/usr/bin/plutil -extract backend.launch.path raw -o - "$manifest")
+backend_path=$(node "$ROOT_DIR/scripts/package/json-value.mjs" "$manifest" backend.launch.path)
 [[ "$backend_path" == bin/* && "$backend_path" != *..* ]] ||
     fail "plugin.json backend.launch.path must name a file inside bin/, found: $backend_path"
 backend="$PACKAGE/$backend_path"
@@ -73,7 +73,9 @@ backend="$PACKAGE/$backend_path"
 packaged_backend_files=("$PACKAGE"/bin/**/*(.DN))
 [[ "${#packaged_backend_files}" == 1 && "${packaged_backend_files[1]}" == "$backend" ]] ||
     fail "bin/ must hold only the backend $backend_path, found: ${packaged_backend_files[*]:-nothing}"
-backend_archs_text=$(/usr/bin/lipo -archs "$backend" 2>/dev/null) ||
+lipo=lipo
+if [[ "$OSTYPE" == linux* ]]; then lipo=llvm-lipo; fi
+backend_archs_text=$("$lipo" -archs "$backend" 2>/dev/null) ||
     fail "$backend_path is not a Mach-O binary"
 backend_archs=(${=backend_archs_text})
 [[ "${(j: :)${(o)backend_archs}}" == "${(j: :)${(o)backend_architectures}}" ]] ||
@@ -83,7 +85,7 @@ backend_archs=(${=backend_archs_text})
 # launch.kind "backend" and the function only), so the files are checked
 # against the layout fixed in backend/src/launch.rs; repository_pins.rs holds
 # this script to that list.
-[[ "$(/usr/bin/plutil -extract languageServers.0.launch.kind raw -o - "$manifest")" == "backend" ]] ||
+[[ "$(node "$ROOT_DIR/scripts/package/json-value.mjs" "$manifest" languageServers.0.launch.kind)" == "backend" ]] ||
     fail "plugin.json must declare a backend-resolved language server launch"
 for declared in \
     jdtls-extensions/lombok/lombok.jar \

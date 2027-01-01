@@ -44,50 +44,8 @@ jobs:
   windows:
     uses: ./.github/workflows/windows.yml
 
-  # Only the Mach-O build and archive verification need Apple's tools.
   darwin:
-    name: Package macOS ARM64 and x64
-    runs-on: macos-15-intel
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      # scripts/assemble-package.sh compiles the plugin backend for each
-      # architecture it packages.
-      - uses: dtolnay/rust-toolchain@1.100.0
-        with:
-          targets: aarch64-apple-darwin, x86_64-apple-darwin
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Check the tag matches plugin.json
-        run: |
-          set -euo pipefail
-          version=$(plutil -extract version raw -o - io.github.lithe-idea.java-support/plugin.json)
-          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match plugin.json version $version"
-            exit 1
-          fi
-      # Packaging compiles the plugin's own JDT LS extension bundle, which
-      # needs javac 21 or later (scripts/package/project-model-bundle.mjs).
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: "21"
-      - name: Build and verify both architectures
-        run: |
-          set -euo pipefail
-          for arch in arm64 x86_64; do
-            package=$(scripts/build-package.sh --arch "$arch")
-            scripts/archive-package.sh --package "$package" --arch "$arch"
-          done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: java-darwin-packages
-          path: dist/
-          if-no-files-found: error
-          retention-days: 7
+    uses: ./.github/workflows/darwin.yml
 
   release:
     name: Publish ${{ github.ref_name }}
