@@ -1,7 +1,7 @@
 name: CI
 
-# Draft pull requests only run the Linux checks. Windows tests and macOS
-# packaging run on ready pull requests and on every push to main.
+# Linux cross-builds both Mac packages even on drafts. Native runtime tests
+# run on ready pull requests and pushes to main.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -44,8 +44,12 @@ jobs:
       - name: Check the pinned plugin SDK release
         run: scripts/verify-sdk-lock.sh --download
 
+  windows-build:
+    uses: ./.github/workflows/windows.yml
+
   windows:
     name: Test Windows x64 backend
+    needs: windows-build
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: windows-latest
     timeout-minutes: 30
@@ -65,15 +69,25 @@ jobs:
           node-version: 22
       - name: Test the native Windows backend
         run: cargo test --workspace --locked --target x86_64-pc-windows-msvc
-      - name: Build the native backend for run integration
-        run: cargo build --locked -p lithe-java-backend --target x86_64-pc-windows-msvc
-      - name: Execute current main and an individual JUnit method
+      - uses: actions/download-artifact@v4
+        with:
+          name: java-windows-x64
+          path: dist
+      - name: Execute current main and an individual JUnit method with the shipped backend
+        shell: bash
         run: |
-          node scripts/run/actions.mjs target/x86_64-pc-windows-msvc/debug/lithe-java-backend.exe
-          node scripts/run/actions.mjs target/x86_64-pc-windows-msvc/debug/lithe-java-backend.exe --modular
+          mkdir -p .artifacts/windows
+          unzip -q dist/*-windows-x64.zip -d .artifacts/windows
+          backend=.artifacts/windows/io.github.lithe-idea.java-support/bin/lithe-java-backend.exe
+          node scripts/run/actions.mjs "$backend"
+          node scripts/run/actions.mjs "$backend" --modular
+
+  darwin-build:
+    uses: ./.github/workflows/darwin.yml
 
   package:
-    name: Build and verify the macOS packages
+    name: Run the packaged backend and JDT LS on macOS
+    needs: darwin-build
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: macos-26
     timeout-minutes: 45
@@ -84,39 +98,36 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      # scripts/assemble-package.sh compiles the plugin backend for each
-      # architecture it packages.
       - uses: dtolnay/rust-toolchain@1.100.0
-        with:
-          targets: aarch64-apple-darwin, x86_64-apple-darwin
       - name: Test the native macOS backend
         run: cargo test --workspace --locked
-      - name: Build the native backend for run integration
-        run: cargo build --locked -p lithe-java-backend
+      - uses: actions/download-artifact@v4
+        with:
+          name: java-support-archives
+          path: dist
+      - name: Verify both Mac backends
+        run: |
+          for arch in arm64 x64; do
+            unzip -q dist/*-darwin-"$arch".zip -d ".artifacts/package/$arch"
+            codesign --verify --strict ".artifacts/package/$arch/io.github.lithe-idea.java-support/bin/lithe-java-backend"
+          done
       - name: Execute current main and an individual JUnit method
         run: |
-          node scripts/run/actions.mjs target/debug/lithe-java-backend
-          node scripts/run/actions.mjs target/debug/lithe-java-backend --modular
+          backend=.artifacts/package/arm64/io.github.lithe-idea.java-support/bin/lithe-java-backend
+          node scripts/run/actions.mjs "$backend"
+          node scripts/run/actions.mjs "$backend" --modular
       # Downloads are named by their SHA-256 and verified again before use.
       - name: Restore verified third-party downloads
         uses: actions/cache@v4
         with:
           path: .artifacts/jdtls-downloads
           key: third-party-${{ hashFiles('third_party/*/manifest.json') }}
-      # The package ships no JDK. This one compiles the plugin's own JDT LS
-      # extension bundle while packaging, and the integration tests run the
-      # tested JDT LS release on it, as a user's JDK 21+ would.
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
-      - name: Build, verify and archive both architectures
-        run: |
-          set -euo pipefail
-          for arch in arm64 x86_64; do
-            package=$(scripts/build-package.sh --arch "$arch")
-            scripts/archive-package.sh --package "$package" --arch "$arch"
-          done
+      - name: Prepare the pinned language server for runtime tests
+        run: scripts/prepare-jdtls.sh
       - name: Verify native compiler settings and JARs with the user's JDT LS
         run: |
           package=".artifacts/package/$(uname -m)/io.github.lithe-idea.java-support"
@@ -131,13 +142,6 @@ jobs:
         with:
           name: native-compiler-projection
           path: .artifacts/compiler/visual-*.json
-          if-no-files-found: error
-      - name: Upload the archives
-        uses: actions/upload-artifact@v4
-        with:
-          name: java-support-archives
-          path: dist/
-          retention-days: 7
           if-no-files-found: error
 
   linux:

@@ -40,7 +40,7 @@ esac
 
 # plugin.json says where the host starts the backend from. The package keeps
 # it in bin/, the one directory that may hold an executable.
-backend_path=$(/usr/bin/plutil -extract backend.launch.path raw -o - "$PLUGIN_DIR/plugin.json")
+backend_path=$(node "$ROOT_DIR/scripts/package/json-value.mjs" "$PLUGIN_DIR/plugin.json" backend.launch.path)
 [[ "$backend_path" == bin/* && "$backend_path" != *..* ]] || {
     print -u2 -- "plugin.json backend.launch.path must name a file inside bin/, found: $backend_path"
     exit 1
@@ -73,9 +73,18 @@ node "$ROOT_DIR/scripts/package/project-model-bundle.mjs" "$jdtls_root" "$extens
 # installed in the Rust toolchain (rustup target add <triple>). The build runs
 # from the repository's Cargo workspace; --locked keeps it on the committed
 # Cargo.lock, which scripts/verify-sdk-lock.sh checks against sdk.lock.json.
+build=build
+lipo=lipo
+if [[ "$OSTYPE" == linux* ]]; then
+    build=zigbuild
+    lipo=llvm-lipo
+    export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-11.0}"
+    # Leave room for the x86_64 code signature load command.
+    export RUSTFLAGS="${RUSTFLAGS:-} -C link-arg=-Wl,-headerpad,0x1000"
+fi
 backend_binaries=()
 for backend_target in "${backend_targets[@]}"; do
-    cargo build --release --locked --manifest-path "$ROOT_DIR/Cargo.toml" \
+    cargo "$build" --release --locked --manifest-path "$ROOT_DIR/Cargo.toml" \
         -p lithe-java-backend --target "$backend_target" >&2
     backend_binary="$ROOT_DIR/target/$backend_target/release/lithe-java-backend"
     [[ -f "$backend_binary" ]] || {
@@ -88,7 +97,10 @@ mkdir -p "$OUTPUT_DIR/${backend_path:h}"
 if (( ${#backend_binaries} == 1 )); then
     cp "${backend_binaries[1]}" "$OUTPUT_DIR/$backend_path"
 else
-    /usr/bin/lipo -create "${backend_binaries[@]}" -output "$OUTPUT_DIR/$backend_path"
+    "$lipo" -create "${backend_binaries[@]}" -output "$OUTPUT_DIR/$backend_path"
+fi
+if [[ "$OSTYPE" == linux* ]]; then
+    rcodesign sign "$OUTPUT_DIR/$backend_path" >&2
 fi
 chmod 755 "$OUTPUT_DIR/$backend_path"
 

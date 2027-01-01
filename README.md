@@ -326,7 +326,7 @@ scripts/                         # 组装、校验、归档插件包，检查 SD
 MIGRATION.md                     # 主仓库路径到本仓库的映射、待宿主接口清单、主仓库删除清单
 ```
 
-Rust 部分需要 Rust 1.100.0 工具链和 Cargo；macOS 打包脚本需要 macOS、Node.js 22、`zsh`、`curl`、`ditto`，不需要 Xcode 或 Swift 工具链。
+Rust 部分需要 Rust 1.100.0 工具链和 Cargo；macOS 打包脚本需要 Node.js 22、JDK 21、`zsh`、`curl`、`zip` 和 `unzip`。CI 在 ARM64 Ubuntu 上通过 Zig、`cargo-zigbuild`、`rcodesign` 和 LLVM 构建、签名并校验两个 macOS 包。原生 Mac 用归档内的后端运行 JDT LS 和调试测试。
 打包脚本会用 `cargo build --release --locked -p lithe-java-backend --target <triple>` 编译后端，所以还要安装两个 Apple target：
 `rustup target add aarch64-apple-darwin x86_64-apple-darwin`（`--arch arm64` 用前者，`x86_64` 用后者，`universal` 两个都编译再用 `lipo -create` 合并）。
 
@@ -360,14 +360,14 @@ scripts/archive-package.sh --package <上一步打印的目录> --arch arm64   #
 
 ### Windows 包
 
-在 Windows 从同一源码以 `--locked` 编译 x64 后端后，可在 macOS 组装用于原生验证的包：
+从同一源码以 `--locked` 编译 Windows x64 后端后，可在 Linux 或 macOS 上用 `zip` 组装用于原生验证的包。
 
 ```sh
 node scripts/package/build-windows.mjs /path/to/lithe-java-backend.exe
 ```
 
 脚本验证 x64 PE，复用随包扩展的构建入口，写入 `.artifacts/` 并清理组装临时目录。
-发布工作流在 Windows 从同一标签构建并测试 x64 后端，静态链接编译器运行库，再通过此入口组装 ZIP；本地验证复用相同入口。发布前用成熟的 PE 检查工具拒绝额外的 VC++/MinGW 运行库 DLL 依赖，保持后端无需另装编译器运行库。包不带发布者签名，不含安装器，打包成功也不能代替 Windows 运行验收。
+CI 和发布工作流在 ARM64 Ubuntu 上用 `cargo-xwin` 和 LLVM 交叉编译 x64 后端，静态链接 CRT，再通过此入口组装 ZIP。CI 在原生 Windows 上从 ZIP 解压后端，验证 Java 和 JUnit 运行。发布前用成熟的 PE 检查工具拒绝额外的 VC++/MinGW 运行库 DLL 依赖，保持后端无需另装编译器运行库。包不带发布者签名，不含安装器，打包成功也不能代替 Windows 运行验收。
 
 ## 发布新版本
 

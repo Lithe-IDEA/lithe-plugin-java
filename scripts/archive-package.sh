@@ -7,7 +7,7 @@ set -euo pipefail
 # signature; plugin.json declares vendor.signatureRequirement "none".
 #
 # The archive is dist/Lithe-Java-Support-<version>-darwin-<arm64|x64>.zip,
-# created with `ditto --keepParent` so it holds the package directory itself.
+# created from the parent directory so it holds the package directory itself.
 # Development and release builds use the same archive. The archive is
 # extracted again and re-verified, and dist/<asset>.sha256 records its
 # SHA-256. Prints "<sha256>  dist/<asset>".
@@ -34,13 +34,13 @@ case "$ARCH" in
     *) print -u2 -- "Unsupported architecture: $ARCH"; exit 2 ;;
 esac
 
-version=$(/usr/bin/plutil -extract version raw -o - "$PACKAGE/plugin.json")
+version=$(node "$ROOT_DIR/scripts/package/json-value.mjs" "$PACKAGE/plugin.json" version)
 asset="Lithe-Java-Support-$version-$platform.zip"
 
 dist="$ROOT_DIR/dist"
 mkdir -p "$dist"
 rm -f "$dist/$asset" "$dist/$asset.sha256"
-/usr/bin/ditto -c -k --keepParent "$PACKAGE" "$dist/$asset"
+(cd "${PACKAGE:A:h}" && zip -qrXy "$dist/$asset" "$PLUGIN_ID")
 
 # Verify what users download, not the directory it was made from.
 # The check directory stays under .artifacts with the other build outputs
@@ -49,7 +49,7 @@ extracted="$ROOT_DIR/.artifacts/archive-check/$platform"
 rm -rf "$extracted"
 mkdir -p "$extracted"
 trap 'rm -rf "$extracted"' EXIT
-/usr/bin/ditto -x -k "$dist/$asset" "$extracted"
+unzip -q "$dist/$asset" -d "$extracted"
 entries=("$extracted"/*(DN:t))
 [[ "${entries[*]}" == "$PLUGIN_ID" ]] || {
     print -u2 -- "$asset must contain only $PLUGIN_ID/, found: ${entries[*]}"
