@@ -127,7 +127,7 @@ GC 和初始堆的隔离试验没有获得可靠收益，因此保留 Parallel G
 
 Java 8 运行时与 Java 5/7 源码级别是两回事。实测 JDK 8 的 Maven 编译可以生成 major 49/51 的
 class，补全也可用；但包内 ECJ 3.46.100 直接拒绝 `-source 1.5` 与 `-source 1.7`，只接受
-Java 8 及以上。因此当前运行前的 JDT 构建会返回 `run.build_failed`，Java 5/7 原配置的 Run/Debug
+Java 8 及以上。因此当前运行前的 JDT 构建会返回 `run.build_compilation_errors` 或 `run.build_failed`，Java 5/7 原配置的 Run/Debug
 **未跑通**，不能用已有 class 绕过构建失败，也不能把安全拒绝测试通过写成该项目受支持。
 
 客户端的 `TestJavaPluginLegacyWorkflows` 验证 Java 8+ 的旧布局、跨模块依赖、中文空格路径、
@@ -291,7 +291,7 @@ JDT 语义识别当前文件中的 `main`、JUnit 与 TestNG 类和方法，提�
 | 列出 `languageImport.settings` 提供方失败、单个提供方失败或超时、答复不可用、答复含越界键、提供方导出的函数版本不符 | WARN（`degraded`） | `backend/src/plugin_functions.rs` | 类别 `relay.providers_unavailable`、`relay.provider_failed`、`relay.provider_timed_out`、`relay.settings_rejected`、`relay.keys_rejected`、`relay.provider_version_mismatch`，计数；不含提供方 ID |
 | 取不到工作区根目录、设置推给 JDT LS 失败、单个工程的 profiles 更新失败、语言服务器状态通知格式不对 | WARN（`degraded`） | `backend/src/settings_session.rs` | 类别 `session.root_unavailable`、`session.push_failed`、`session.project_update_failed`、`session.state_invalid`，计数；操作 ID 为 `notification`（状态通知触发）或 `languageImport.settingsChanged` |
 | 插件存储清理失败 | WARN（`degraded`） | `crates/java-domain/src/host/diagnostics.rs`（`host::diagnostics`） | 类别 `storage.cleanup_failed.<阶段>`（阶段为 `jdt-configuration`、`jdt-settings`、`java-argfile-remove`），计数 |
-| 运行动作失败 | ERROR | SDK 自动 | `backend/src/run.rs` 的 `RUN_ERROR_CODES`：`run.invalid_params`、`run.context_missing`、`run.workspace_unavailable`、`run.language_server_failed`、`run.build_failed`、`run.no_tests`、`run.test_report_failed`、`run.port_unavailable`、`run.host_rejected`、`run.classpath_failed` |
+| 运行动作失败 | ERROR | SDK 自动 | `backend/src/run.rs` 的 `RUN_ERROR_CODES`：`run.invalid_params`、`run.context_missing`、`run.workspace_unavailable`、`run.language_server_failed`、`run.build_compilation_errors`、`run.build_failed`、`run.no_tests`、`run.test_report_failed`、`run.port_unavailable`、`run.host_rejected`、`run.classpath_failed` |
 | 动作注册或上下文读取降级 | WARN | SDK `degraded` | `RUN_CATEGORIES`：`run.actions_registration_failed`、`run.contexts_unavailable`、`run.actions_query_deferred`、`run.actions_query_exhausted`、`run.actions_progress_limit` |
 | 双向导航动作失败 | ERROR | SDK 自动 | `backend/src/navigation.rs` 的 `NAV_ERROR_CODES`：`nav.invalid_params`、`nav.context_missing`、`nav.workspace_unavailable`、`nav.language_server_failed` |
 | 导航动作注册或上下文读取降级 | WARN | SDK `degraded` | `NAV_CATEGORIES`：`nav.actions_registration_failed`、`nav.contexts_unavailable` |

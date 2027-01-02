@@ -97,6 +97,15 @@ impl Host {
             .expect("write response to backend");
     }
 
+    fn respond_error(&mut self, id: Value, error: Value) {
+        let body = json!({"jsonrpc": "2.0", "id": id, "error": error}).to_string();
+        self.input
+            .as_mut()
+            .expect("open input")
+            .write_all(format!("Content-Length: {}\r\n\r\n{body}", body.len()).as_bytes())
+            .expect("write error response to backend");
+    }
+
     fn notify(&mut self, method: &str, params: Value) {
         let body = json!({"jsonrpc": "2.0", "method": method, "params": params}).to_string();
         self.input
@@ -106,10 +115,10 @@ impl Host {
             .expect("write notification to backend");
     }
 
-    fn run_until(
+    fn run_until_reply(
         &mut self,
         mut stop: impl FnMut(&Value) -> bool,
-        mut on_host_request: impl FnMut(&str, &Value) -> Value,
+        mut on_host_request: impl FnMut(&str, &Value) -> Result<Value, Value>,
     ) -> (Value, Vec<Value>) {
         let mut logs = Vec::new();
         loop {
@@ -123,7 +132,10 @@ impl Host {
                 let req_id = frame["id"].clone();
                 let answer = on_host_request(method, &frame["params"]);
                 let done = stop(&frame);
-                self.respond(req_id, answer);
+                match answer {
+                    Ok(result) => self.respond(req_id, result),
+                    Err(error) => self.respond_error(req_id, error),
+                }
                 if done {
                     return (frame, logs);
                 }
@@ -133,12 +145,28 @@ impl Host {
         }
     }
 
+    fn run_until(
+        &mut self,
+        stop: impl FnMut(&Value) -> bool,
+        mut on_host_request: impl FnMut(&str, &Value) -> Value,
+    ) -> (Value, Vec<Value>) {
+        self.run_until_reply(stop, |method, params| Ok(on_host_request(method, params)))
+    }
+
     fn run_until_answer(
         &mut self,
         id: i64,
         on_host_request: impl FnMut(&str, &Value) -> Value,
     ) -> (Value, Vec<Value>) {
         self.run_until(|frame| frame["id"] == id, on_host_request)
+    }
+
+    fn run_until_answer_reply(
+        &mut self,
+        id: i64,
+        on_host_request: impl FnMut(&str, &Value) -> Result<Value, Value>,
+    ) -> (Value, Vec<Value>) {
+        self.run_until_reply(|frame| frame["id"] == id, on_host_request)
     }
 
     /// Sends `initialize` as a host that offers plugin functions and
@@ -672,6 +700,139 @@ fn ready_queries_each_context_list_once_and_reports_failures_without_retrying() 
     );
     host.request(1, "shutdown", Value::Null);
     assert_eq!(host.answer(1)["result"], Value::Null);
+    host.notify("exit", Value::Null);
+    assert_eq!(host.close(), 0);
+}
+
+#[test]
+fn plan_application_distinguishes_compilation_errors_builder_failures_and_cancellation() {
+    struct TempDir(std::path::PathBuf);
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let scratch = std::env::temp_dir().join(format!(
+        "lithe-java-session-build-status-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&scratch);
+    std::fs::create_dir_all(scratch.join("src")).expect("create temp workspace");
+    let main_file = scratch.join("src/Main.java");
+    std::fs::write(
+        &main_file,
+        "public class Main { public static void main(String[] args) {} }\n",
+    )
+    .expect("write Main.java");
+    let _cleanup = TempDir(scratch.clone());
+    let root = dunce::canonicalize(&scratch).expect("canonicalize temp root");
+    let main_path = dunce::canonicalize(&main_file).expect("canonicalize Main.java");
+
+    let mut host = Host::start();
+    let initialized = host.initialize();
+    assert!(initialized.get("error").is_none(), "{initialized}");
+    host.notify("initialized", json!({}));
+
+    let context_ref = json!({"contextID": "ctx-app", "generation": 1});
+    let full_context = json!({
+        "contextID": "ctx-app",
+        "generation": 1,
+        "authority": {"kind": "local"},
+        "folders": [{"rootID": "r1", "path": root.to_string_lossy()}]
+    });
+
+    struct BuildCase {
+        request_id: i64,
+        build_reply: Result<Value, Value>,
+        expected_plugin_code: Option<&'static str>,
+        expect_cancelled: bool,
+    }
+    let cases = [
+        BuildCase {
+            request_id: 20,
+            build_reply: Ok(json!({"value": 2})),
+            expected_plugin_code: Some("run.build_compilation_errors"),
+            expect_cancelled: false,
+        },
+        BuildCase {
+            request_id: 21,
+            build_reply: Ok(json!({"value": 0})),
+            expected_plugin_code: Some("run.build_failed"),
+            expect_cancelled: false,
+        },
+        BuildCase {
+            request_id: 22,
+            build_reply: Ok(json!({"value": 3})),
+            expected_plugin_code: None,
+            expect_cancelled: true,
+        },
+        BuildCase {
+            request_id: 23,
+            build_reply: Err(json!({
+                "code": -32800,
+                "message": "The host cancelled the build request.",
+                "data": {"code": "plugin.host.cancelled"}
+            })),
+            expected_plugin_code: None,
+            expect_cancelled: true,
+        },
+    ];
+
+    for case in &cases {
+        let request_id = case.request_id;
+        host.request(
+            request_id,
+            "lithe/function/invoke",
+            json!({
+                "functionID": "java.planApplication",
+                "operationID": format!("op-plan-{request_id}"),
+                "context": context_ref,
+                "params": {"values": {"mainClass": "Main"}}
+            }),
+        );
+        let (response, logs) =
+            host.run_until_answer_reply(request_id, |method, params| match method {
+                "lithe/host/workspace/listContexts" => Ok(json!({"contexts": []})),
+                "lithe/host/workspace/getContext" => Ok(full_context.clone()),
+                "lithe/host/languageServer/request" => {
+                    match params.pointer("/params/command").and_then(Value::as_str) {
+                        Some("vscode.java.resolveMainClass") => Ok(json!({
+                            "value": [{
+                                "filePath": main_path.to_string_lossy(),
+                                "mainClass": "Main",
+                                "projectName": "demo"
+                            }]
+                        })),
+                        Some("vscode.java.buildWorkspace") => case.build_reply.clone(),
+                        other => panic!("unexpected JDT command: {other:?} ({params})"),
+                    }
+                }
+                other => panic!("unexpected host request: {other} ({params})"),
+            });
+        if case.expect_cancelled {
+            assert_eq!(
+                response["error"]["code"], -32800,
+                "request {request_id} should cancel: {response}"
+            );
+            assert!(
+                !logs.iter().any(|log| log["kind"] == "operationFailed"
+                    && log["operationId"] == format!("op-plan-{request_id}")),
+                "cancelled request {request_id} must not log operationFailed: {logs:?}"
+            );
+        } else {
+            let expected_code = case.expected_plugin_code.expect("plugin code");
+            assert_eq!(
+                response["error"]["data"]["code"], expected_code,
+                "request {request_id} code mismatch: {response}"
+            );
+            let failure_fact = only_fact(&logs, "operationFailed");
+            assert_eq!(failure_fact["code"], expected_code);
+            assert_eq!(failure_fact["operationId"], format!("op-plan-{request_id}"));
+        }
+    }
+
+    host.request(30, "shutdown", Value::Null);
+    assert_eq!(host.answer(30)["result"], Value::Null);
     host.notify("exit", Value::Null);
     assert_eq!(host.close(), 0);
 }

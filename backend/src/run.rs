@@ -53,14 +53,17 @@ use lithe_java_domain::lsp::languages::java_main_methods::{
 use lithe_java_domain::lsp::languages::java_tests::{
     java_test_items_command, normalize_java_test_items, JavaTestItem as CollectedTestItem,
 };
+use lithe_java_domain::lsp::languages::jdt_build::{
+    java_build_failure, java_build_outcome, JavaBuildOutcome,
+};
 use lithe_java_domain::lsp::languages::{
     java_run_markers, JavaRunMarker, JavaRunMarkerKind, JavaRunMarkerStatus, JavaRunMarkersRequest,
     MainMethodInput, RangeInput, TestItemInput,
 };
 use lithe_java_domain::testing::jdt_test_items::{self, JavaTestItem, LAUNCH_ARGUMENTS_COMMAND};
 use lithe_plugin_sdk::{
-    BackendHandle, Context, FunctionError, Host, PluginError, SdkError, Subscription, Value,
-    WorkspaceContext,
+    sdk_codes, BackendHandle, Context, FunctionError, Host, PluginError, SdkError, Subscription,
+    Value, WorkspaceContext,
 };
 use serde_json::json;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -115,9 +118,6 @@ const BUILD_WORKSPACE_COMMAND: &str = "vscode.java.buildWorkspace";
 /// JDT LS command that answers `[modulePaths, classPaths]` of a main class.
 const RESOLVE_CLASSPATH_COMMAND: &str = "vscode.java.resolveClasspath";
 
-/// `vscode.java.buildWorkspace` answer that means the build succeeded.
-const BUILD_SUCCEEDED: i64 = 1;
-
 /// Timeout of the JDT LS requests a launch makes; a workspace build may take
 /// a while on a first run.
 const LAUNCH_REQUEST_TIMEOUT_MILLISECONDS: u64 = 120_000;
@@ -150,7 +150,11 @@ pub const RUN_WORKSPACE_UNAVAILABLE: &str = "run.workspace_unavailable";
 /// unexpected shape.
 pub const RUN_LANGUAGE_SERVER_FAILED: &str = "run.language_server_failed";
 
-/// Plugin error code of a launch whose workspace build failed or was cancelled.
+/// Plugin error code of a launch whose workspace build reported compilation errors.
+pub const RUN_BUILD_COMPILATION_ERRORS: &str = "run.build_compilation_errors";
+
+/// Plugin error code of a launch whose workspace build could not complete due
+/// to a builder or language-server failure.
 pub const RUN_BUILD_FAILED: &str = "run.build_failed";
 
 /// Plugin error code of a test launch whose file has no matching test.
@@ -173,6 +177,7 @@ pub const RUN_ERROR_CODES: &[&str] = &[
     RUN_CONTEXT_MISSING,
     RUN_WORKSPACE_UNAVAILABLE,
     RUN_LANGUAGE_SERVER_FAILED,
+    RUN_BUILD_COMPILATION_ERRORS,
     RUN_BUILD_FAILED,
     RUN_NO_TESTS,
     RUN_TEST_REPORT,
@@ -981,9 +986,14 @@ fn start_process(
     if let Some(id) = test_run_id {
         params["testRunID"] = json!(id);
     }
-    let started = host
-        .request(RUN_START_METHOD, params)
-        .map_err(|error| failure(RUN_HOST_REJECTED, error.message().to_owned()))?;
+    let started = host.request(RUN_START_METHOD, params).map_err(|error| {
+        map_sdk_error(
+            error.code(),
+            error.rpc_code(),
+            error.message(),
+            RUN_HOST_REJECTED,
+        )
+    })?;
     started
         .get("runID")
         .and_then(Value::as_str)
@@ -992,24 +1002,32 @@ fn start_process(
         .ok_or_else(|| failure(RUN_HOST_REJECTED, "The host returned no run ID."))
 }
 
-// Refuse launching stale bytecode when JDT reports compiler errors.
+// Refuse launching stale bytecode when JDT reports compiler errors, a builder
+// failure, or an interrupted build.
 fn require_successful_build(build: &Value) -> Result<(), FunctionError> {
-    match build.as_i64() {
-        Some(BUILD_SUCCEEDED) => {}
-        Some(_) => {
-            return Err(failure(
-                RUN_BUILD_FAILED,
-                "The workspace build failed or was cancelled.",
-            ));
+    let outcome = java_build_outcome(Some(build));
+    match outcome {
+        JavaBuildOutcome::Succeeded => Ok(()),
+        JavaBuildOutcome::Cancelled => Err(FunctionError::Cancelled),
+        JavaBuildOutcome::CompilationErrors => {
+            let message = java_build_failure(outcome)
+                .map(|(_, message)| message)
+                .unwrap_or("The Java project build reported compilation errors.");
+            Err(failure(RUN_BUILD_COMPILATION_ERRORS, message))
         }
-        None => {
-            return Err(failure(
-                RUN_LANGUAGE_SERVER_FAILED,
-                "The build answered without a result code.",
-            ));
+        JavaBuildOutcome::Failed => {
+            let message = java_build_failure(outcome)
+                .map(|(_, message)| message)
+                .unwrap_or("The Java language service could not complete the project build.");
+            Err(failure(RUN_BUILD_FAILED, message))
+        }
+        JavaBuildOutcome::Unrecognized => {
+            let message = java_build_failure(outcome)
+                .map(|(_, message)| message)
+                .unwrap_or("The Java language service returned an unknown project build status.");
+            Err(failure(RUN_LANGUAGE_SERVER_FAILED, message))
         }
     }
-    Ok(())
 }
 
 /// The `java` arguments and working directory of one launch.
@@ -1427,8 +1445,29 @@ fn combine_collection_outcomes_with<E>(
     Ok((main_value, test_value, deferred))
 }
 
+fn is_cancelled_sdk_error(code: &str, rpc_code: Option<i64>) -> bool {
+    matches!(code, sdk_codes::CALL_CANCELLED | "plugin.host.cancelled") || rpc_code == Some(-32800)
+}
+
+fn map_sdk_error(
+    code: &str,
+    rpc_code: Option<i64>,
+    message: &str,
+    plugin_code: &'static str,
+) -> FunctionError {
+    if is_cancelled_sdk_error(code, rpc_code) {
+        return FunctionError::Cancelled;
+    }
+    failure(plugin_code, message.to_owned())
+}
+
 fn language_server_failed(error: SdkError) -> FunctionError {
-    failure(RUN_LANGUAGE_SERVER_FAILED, error.message().to_owned())
+    map_sdk_error(
+        error.code(),
+        error.rpc_code(),
+        error.message(),
+        RUN_LANGUAGE_SERVER_FAILED,
+    )
 }
 
 fn workspace_context(context: &Context) -> Result<&WorkspaceContext, FunctionError> {
@@ -1729,9 +1768,109 @@ mod tests {
 
     #[test]
     fn compiler_errors_do_not_launch_previous_bytecode() {
-        assert!(require_successful_build(&json!(BUILD_SUCCEEDED)).is_ok());
-        assert!(require_successful_build(&json!(2)).is_err());
-        assert!(require_successful_build(&Value::Null).is_err());
+        for succeeded in [json!(1), json!("1"), json!("SUCCEED")] {
+            assert!(
+                require_successful_build(&succeeded).is_ok(),
+                "{succeeded} should succeed"
+            );
+        }
+        for compilation_error in [json!(2), json!("2"), json!("WITH_ERROR"), json!(100)] {
+            match require_successful_build(&compilation_error) {
+                Err(FunctionError::Plugin(error)) => {
+                    assert_eq!(
+                        error.code(),
+                        RUN_BUILD_COMPILATION_ERRORS,
+                        "{compilation_error}"
+                    );
+                    assert!(error.message().contains("compilation errors"), "{error}");
+                }
+                other => panic!("{compilation_error} mapped to {other:?}"),
+            }
+        }
+        for failed in [json!(0), json!("0"), json!("FAILED")] {
+            match require_successful_build(&failed) {
+                Err(FunctionError::Plugin(error)) => {
+                    assert_eq!(error.code(), RUN_BUILD_FAILED, "{failed}");
+                    assert!(
+                        !error.message().to_ascii_lowercase().contains("cancelled"),
+                        "builder failure must not claim cancellation: {error}"
+                    );
+                }
+                other => panic!("{failed} mapped to {other:?}"),
+            }
+        }
+        for cancelled in [json!(3), json!("3"), json!("CANCELLED")] {
+            assert!(
+                matches!(
+                    require_successful_build(&cancelled),
+                    Err(FunctionError::Cancelled)
+                ),
+                "{cancelled} should map to FunctionError::Cancelled"
+            );
+        }
+        for unknown in [json!(99), Value::Null, json!("UNEXPECTED")] {
+            match require_successful_build(&unknown) {
+                Err(FunctionError::Plugin(error)) => {
+                    assert_eq!(error.code(), RUN_LANGUAGE_SERVER_FAILED, "{unknown}");
+                }
+                other => panic!("{unknown} mapped to {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn host_cancellation_propagates_as_function_cancelled() {
+        assert!(matches!(
+            map_sdk_error(
+                sdk_codes::CALL_CANCELLED,
+                None,
+                "cancelled locally",
+                RUN_LANGUAGE_SERVER_FAILED,
+            ),
+            FunctionError::Cancelled
+        ));
+        assert!(matches!(
+            map_sdk_error(
+                "plugin.host.cancelled",
+                Some(-32800),
+                "cancelled by host",
+                RUN_LANGUAGE_SERVER_FAILED,
+            ),
+            FunctionError::Cancelled
+        ));
+        assert!(matches!(
+            map_sdk_error(
+                "plugin.host.failed",
+                Some(-32800),
+                "cancelled rpc code",
+                RUN_HOST_REJECTED,
+            ),
+            FunctionError::Cancelled
+        ));
+        match map_sdk_error(
+            "plugin.host.timeout",
+            Some(-32015),
+            "timed out",
+            RUN_LANGUAGE_SERVER_FAILED,
+        ) {
+            FunctionError::Plugin(error) => {
+                assert_eq!(error.code(), RUN_LANGUAGE_SERVER_FAILED);
+                assert_eq!(error.message(), "timed out");
+            }
+            other => panic!("timeout mapped to {other:?}"),
+        }
+        match map_sdk_error(
+            "plugin.host.failed",
+            Some(-32000),
+            "refused",
+            RUN_HOST_REJECTED,
+        ) {
+            FunctionError::Plugin(error) => {
+                assert_eq!(error.code(), RUN_HOST_REJECTED);
+                assert_eq!(error.message(), "refused");
+            }
+            other => panic!("host rejection mapped to {other:?}"),
+        }
     }
 
     #[test]
