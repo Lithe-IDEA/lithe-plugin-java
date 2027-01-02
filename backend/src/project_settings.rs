@@ -4,6 +4,7 @@
 
 use java_properties::{LineContent, PropertiesIter, PropertiesWriter};
 use jsonc_parser::cst::{CstInputValue, CstRootNode};
+use lithe_java_domain::hex;
 use lithe_plugin_sdk::{Context, FunctionError, PluginError, Value};
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -46,7 +47,7 @@ fn fail() -> FunctionError {
     .into()
 }
 fn digest(bytes: &[u8]) -> String {
-    format!("sha256:{:x}", Sha256::digest(bytes))
+    format!("sha256:{}", hex(Sha256::digest(bytes)))
 }
 fn read(path: &Path) -> Result<(Vec<u8>, String), FunctionError> {
     let info = match fs::symlink_metadata(path) {
@@ -417,7 +418,7 @@ impl ProjectSettings {
                 .to_str()
                 .ok_or_else(fail)?
                 .replace('\\', "/");
-            let id = format!("source{:x}", Sha256::digest(rel.as_bytes()));
+            let id = format!("source{}", hex(Sha256::digest(rel.as_bytes())));
             let (bytes, revision) = read(&source_path)?;
             let mut writable = true;
             let mut fields = if let Some(page) = &page {
@@ -491,7 +492,7 @@ impl ProjectSettings {
                         continue;
                     }
                     let (_, revision) = read(&file)?;
-                    let id = format!("idea{:x}", Sha256::digest(rel.as_bytes()));
+                    let id = format!("idea{}", hex(Sha256::digest(rel.as_bytes())));
                     let fields = crate::module_structure::idea_fields(
                         zh,
                         &root,
@@ -567,7 +568,7 @@ impl ProjectSettings {
                         .to_string()
                 };
                 let (_, revision) = read(&path)?;
-                let id = format!("model{:x}", Sha256::digest(rel.as_bytes()));
+                let id = format!("model{}", hex(Sha256::digest(rel.as_bytes())));
                 model_sources.push((path, json!({"id":id,"group":"model","title":title,"path":rel,"revision":revision,"writable":false,"fields":fields})));
             }
             sources.extend(model_sources.into_iter().map(|(_, source)| source));
@@ -627,7 +628,7 @@ impl ProjectSettings {
                 modules: &names,
             };
             let fields = modules::fields(zh, &classpath, &name, &choices, &rel);
-            let id = format!("source{:x}", Sha256::digest(rel.as_bytes()));
+            let id = format!("source{}", hex(Sha256::digest(rel.as_bytes())));
             if classpath.editable {
                 bindings.insert(id.clone(), file.clone());
             }
@@ -646,7 +647,7 @@ impl ProjectSettings {
                         Ok(Some((revision, fields))) => {
                             let rel = project_model::relative_inside(root, &facet_file)
                                 .ok_or_else(fail)?;
-                            let facet_id = format!("facet{:x}", Sha256::digest(rel.as_bytes()));
+                            let facet_id = format!("facet{}", hex(Sha256::digest(rel.as_bytes())));
                             if paths.insert(facet_file.clone()) {
                                 bindings.insert(facet_id.clone(), facet_file);
                                 facet_sources.push(json!({"id":facet_id,"group":"facets","title":name.clone(),"path":rel,"revision":revision,"writable":true,"fields":fields}));
@@ -680,7 +681,7 @@ impl ProjectSettings {
                 .and_then(|n| n.to_str())
                 .unwrap_or("Java")
                 .to_owned();
-            let id = format!("managed{:x}", Sha256::digest(rel.as_bytes()));
+            let id = format!("managed{}", hex(Sha256::digest(rel.as_bytes())));
             rows.push((project.clone(), file, json!({"id":id,"group":"modules","title":title,"path":rel,"revision":revision,"writable":false,"fields":modules::resolved_fields(zh,root,&resolved,&rel)})));
         }
         if unavailable > 0 {

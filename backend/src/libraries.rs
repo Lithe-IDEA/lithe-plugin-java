@@ -53,7 +53,7 @@ fn row_id(parent: &str, key: &str) -> String {
     h.update(parent);
     h.update([0]);
     h.update(key);
-    format!("lib{:x}", h.finalize())[..35].to_owned()
+    format!("lib{}", lithe_java_domain::hex(h.finalize()))[..35].to_owned()
 }
 
 impl Row {

@@ -20,5 +20,16 @@ pub mod lsp;
 pub mod protocol;
 pub mod testing;
 
+/// The lowercase hexadecimal form of a digest.
+pub fn hex(digest: impl AsRef<[u8]>) -> String {
+    use std::fmt::Write;
+    let digest = digest.as_ref();
+    let mut text = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        let _ = write!(text, "{byte:02x}");
+    }
+    text
+}
+
 #[cfg(test)]
 mod tests;
