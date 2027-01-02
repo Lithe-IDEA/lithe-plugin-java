@@ -127,7 +127,7 @@ GC 和初始堆的隔离试验没有获得可靠收益，因此保留 Parallel G
 
 Java 8 运行时与 Java 5/7 源码级别是两回事。实测 JDK 8 的 Maven 编译可以生成 major 49/51 的
 class，补全也可用；但包内 ECJ 3.46.100 直接拒绝 `-source 1.5` 与 `-source 1.7`，只接受
-Java 8 及以上。因此当前运行前的 JDT 构建会返回 `run.build_failed`，Java 5/7 原配置的 Run/Debug
+Java 8 及以上。因此当前运行前的 JDT 构建会返回 `run.build_compilation_errors` 或 `run.build_failed`，Java 5/7 原配置的 Run/Debug
 **未跑通**，不能用已有 class 绕过构建失败，也不能把安全拒绝测试通过写成该项目受支持。
 
 客户端的 `TestJavaPluginLegacyWorkflows` 验证 Java 8+ 的旧布局、跨模块依赖、中文空格路径、

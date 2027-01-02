@@ -1849,7 +1849,7 @@ mod tests {
         ));
         match map_sdk_error(
             "plugin.host.timeout",
-            Some(-32013),
+            Some(-32015),
             "timed out",
             RUN_LANGUAGE_SERVER_FAILED,
         ) {
