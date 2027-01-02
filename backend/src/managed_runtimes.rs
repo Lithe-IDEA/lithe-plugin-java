@@ -308,7 +308,7 @@ fn matches_file(home: &Path, pin: &PinnedFile) -> bool {
             Err(_) => return false,
         }
     }
-    format!("{:x}", hash.finalize()) == pin.sha256
+    lithe_java_domain::hex(hash.finalize()) == pin.sha256
 }
 
 fn inspect_server_with(
@@ -774,7 +774,7 @@ mod tests {
                 files.push(PinnedFile {
                     path: PathBuf::from(path),
                     size: content.len() as u64,
-                    sha256: format!("{:x}", Sha256::digest(content.as_bytes())),
+                    sha256: lithe_java_domain::hex(Sha256::digest(content.as_bytes())),
                 });
             }
             let config = files.pop().unwrap();

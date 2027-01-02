@@ -926,6 +926,13 @@ const JDTLS_TUNING_ARGUMENTS: [&str; 5] = [
     "-DDetectVMInstallationsJob.disabled=true",
 ];
 
+/// Lifts Equinox's limit of 100 open bundle files.
+///
+/// JDT LS and the packaged extensions exceed it during `initialize`. Equinox then
+/// closes a bundle for each one it opens, which stalled the last eight installs for
+/// about 110 ms each. Zero keeps every bundle file open.
+const UNLIMITED_BUNDLE_FILES_ARGUMENT: &str = "-Dosgi.bundlefile.limit=0";
+
 /// Removes every argument starting with `prefix` and returns the last one
 /// that is acceptable. The JVM honors the last occurrence, so that is the one
 /// the plugin meant; an unacceptable value is dropped so the host default
@@ -1099,6 +1106,7 @@ pub fn direct_java_arguments(
         "-Declipse.application=org.eclipse.jdt.ls.core.id1".to_string(),
         "-Declipse.product=org.eclipse.jdt.ls.core.product".to_string(),
         "-Dosgi.bundles.defaultStartLevel=4".to_string(),
+        UNLIMITED_BUNDLE_FILES_ARGUMENT.to_string(),
         "-Dlog.protocol=true".to_string(),
         log_level,
         format!("{METADATA_AT_PROJECT_ROOT_PROPERTY}=false"),
@@ -1206,6 +1214,7 @@ fn is_jdt_owned_jvm_argument(argument: &str) -> bool {
         || argument.starts_with("-Declipse.application=")
         || argument.starts_with("-Declipse.product=")
         || argument.starts_with("-Dosgi.bundles.defaultStartLevel=")
+        || argument.starts_with("-Dosgi.bundlefile.limit=")
         || argument.starts_with("-Dlog.protocol=")
         || is_tuning_default(argument)
         || is_metadata_location_argument(argument)
@@ -1402,14 +1411,7 @@ pub fn workspace_key(workspace_root: &Path, fingerprint: Option<&str>) -> String
         identity.push('\x00');
         identity.push_str(fp);
     }
-    let digest = Sha256::digest(identity.as_bytes());
-    let mut key = String::with_capacity(digest.len() * 2);
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    for byte in digest {
-        key.push(HEX[(byte >> 4) as usize] as char);
-        key.push(HEX[(byte & 0x0f) as usize] as char);
-    }
-    key
+    crate::hex(Sha256::digest(identity.as_bytes()))
 }
 
 fn normalized_workspace_identity(workspace_root: &Path) -> String {
@@ -2164,6 +2166,7 @@ mod tests {
                 "-Declipse.application=org.eclipse.jdt.ls.core.id1",
                 "-Declipse.product=org.eclipse.jdt.ls.core.product",
                 "-Dosgi.bundles.defaultStartLevel=4",
+                "-Dosgi.bundlefile.limit=0",
                 "-Dlog.protocol=true",
                 "-Dlog.level=INFO",
                 "-Djava.import.generatesMetadataFilesAtProjectRoot=false",

@@ -74,7 +74,7 @@ pub fn prepare_configuration_area(
         start_failure("The Java language-server configuration has no config.ini.")
             .with_details(error.to_string())
     })?;
-    let key = format!("{:x}", Sha256::digest(&config_ini));
+    let key = crate::hex(Sha256::digest(&config_ini));
     let areas_root = cache_directory.join(CONFIGURATION_AREAS_DIRECTORY);
     let area_root = areas_root.join(&key);
     let directory = area_root.join(EQUINOX_CONFIGURATION_DIRECTORY);
@@ -309,7 +309,7 @@ mod tests {
     }
 
     fn key() -> String {
-        format!("{:x}", Sha256::digest(CONFIG))
+        crate::hex(Sha256::digest(CONFIG))
     }
 
     #[test]
